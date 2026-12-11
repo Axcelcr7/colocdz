@@ -1,0 +1,6 @@
+{
+  "name": "ColocDZ",
+  "description": "Gestionnaire de dépenses partagées multi-devises (DZD) et algorithme de simplification optimale des dettes pour colocataires et groupes d'étudiants.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
