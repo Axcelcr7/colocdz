@@ -17,8 +17,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AuthScreen } from './components/AuthScreen.tsx';
+import { CategoryBreakdown } from './components/CategoryBreakdown.tsx';
 import { DebtGraphView } from './components/DebtGraphView.tsx';
 import { ExpenseModal } from './components/ExpenseModal.tsx';
 import { GroupModal } from './components/GroupModal.tsx';
@@ -42,6 +44,15 @@ import {
 } from './utils/format.ts';
 
 type WorkspaceTab = 'overview' | 'expenses' | 'settlements' | 'members';
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
+}
 
 export default function App() {
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -326,6 +337,17 @@ export default function App() {
     });
   }, [groupDetail, expenseSearch, expenseCategoryFilter]);
 
+  const maxAbsBalance = useMemo(() => {
+    if (!groupDetail) return 1;
+    const maxVal = Math.max(
+      1,
+      ...groupDetail.debtSummary.balances.map((b) =>
+        Math.abs(b.netBalanceCentimes)
+      )
+    );
+    return maxVal;
+  }, [groupDetail]);
+
   if (!user) {
     return (
       <AuthScreen
@@ -347,10 +369,17 @@ export default function App() {
   const currentUserMemberRole =
     groupDetail?.members.find((m) => m.userId === user.id)?.role ?? 'MEMBER';
 
+  const navItems = [
+    ['overview', t.overview, Layers],
+    ['expenses', t.expenses, Receipt],
+    ['settlements', t.settlements, ArrowLeftRight],
+    ['members', t.members, Users],
+  ] as const;
+
   return (
     <div
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-slate-50 flex"
+      className="min-h-screen bg-[#f4f6f8] flex"
     >
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
@@ -371,7 +400,7 @@ export default function App() {
         }`}
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900">
+          <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
             ColocDZ
           </span>
           <button
@@ -394,7 +423,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowGroupModal(true)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800"
               >
                 <FolderPlus className="w-3.5 h-3.5" />
                 <span>{locale === 'fr' ? 'Créer' : 'إنشاء'}</span>
@@ -403,15 +432,15 @@ export default function App() {
 
             {loadingGroups && groups.length === 0 ? (
               <div className="space-y-2 px-2">
-                <div className="h-9 bg-slate-100 rounded-md animate-pulse" />
-                <div className="h-9 bg-slate-100 rounded-md animate-pulse" />
+                <div className="h-11 bg-slate-100 rounded-lg animate-pulse" />
+                <div className="h-11 bg-slate-100 rounded-lg animate-pulse" />
               </div>
             ) : groups.length === 0 ? (
               <p className="px-2 text-xs text-slate-500">
                 Aucun groupe pour le moment.
               </p>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {groups.map((grp) => {
                   const selected = grp.id === activeGroupId;
                   return (
@@ -422,14 +451,14 @@ export default function App() {
                         setActiveGroupId(grp.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`w-full text-start px-3 py-2 rounded-md text-sm transition-colors ${
+                      className={`w-full text-start px-3 py-2.5 rounded-lg text-sm transition-colors ${
                         selected
-                          ? 'bg-teal-50 text-teal-900 font-semibold border border-teal-200'
+                          ? 'bg-teal-50/80 text-teal-950 font-semibold border border-teal-200'
                           : 'text-slate-700 hover:bg-slate-100 border border-transparent'
                       }`}
                     >
                       <div className="truncate">{grp.name}</div>
-                      <div className="text-[11px] text-slate-500 font-normal truncate">
+                      <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
                         {GROUP_CATEGORY_LABELS[grp.category][locale]} ·{' '}
                         {grp.memberCount}{' '}
                         {locale === 'fr' ? 'membres' : 'أعضاء'}
@@ -447,14 +476,7 @@ export default function App() {
               <div className="px-2 pb-1 text-xs font-medium text-slate-500">
                 {locale === 'fr' ? 'Navigation' : 'القائمة'}
               </div>
-              {(
-                [
-                  ['overview', t.overview, Layers],
-                  ['expenses', t.expenses, Receipt],
-                  ['settlements', t.settlements, ArrowLeftRight],
-                  ['members', t.members, Users],
-                ] as const
-              ).map(([tabKey, label, Icon]) => (
+              {navItems.map(([tabKey, label, Icon]) => (
                 <button
                   key={tabKey}
                   type="button"
@@ -462,7 +484,7 @@ export default function App() {
                     setActiveTab(tabKey);
                     setMobileMenuOpen(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
                     activeTab === tabKey
                       ? 'bg-slate-900 text-white font-medium'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -477,11 +499,25 @@ export default function App() {
         </div>
 
         <div className="p-4 border-t border-slate-200 space-y-2">
+          <div className="px-3 py-2 flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
+              {getInitials(user.fullName)}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900 truncate">
+                {user.fullName}
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {user.email}
+              </div>
+            </div>
+          </div>
+
           <a
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+            className="flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
           >
             <span className="flex items-center gap-2">
               <BookOpen className="w-4 h-4" />
@@ -511,7 +547,7 @@ export default function App() {
                 ColocDZ
               </span>
               <span className="text-slate-300 hidden sm:inline">/</span>
-              <span className="font-display font-semibold text-slate-900 truncate">
+              <span className="font-display font-bold text-slate-900 truncate">
                 {activeGroup ? activeGroup.name : t.myGroups}
               </span>
             </div>
@@ -528,9 +564,6 @@ export default function App() {
             </button>
             <span className="text-slate-300" aria-hidden="true">
               |
-            </span>
-            <span className="text-slate-700 truncate max-w-[160px]">
-              {user.fullName}
             </span>
             <button
               type="button"
@@ -576,7 +609,7 @@ export default function App() {
         {bannerError && (
           <div
             role="alert"
-            className="mx-6 mt-4 p-3.5 bg-red-50 border border-red-200 rounded-md flex items-center justify-between gap-3 text-sm text-red-800"
+            className="mx-6 mt-4 p-3.5 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between gap-3 text-sm text-red-800"
           >
             <span>{bannerError}</span>
             <button
@@ -593,7 +626,7 @@ export default function App() {
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
           {/* Empty State if no groups */}
           {!loadingGroups && groups.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4 shadow-xs">
               <h2 className="font-display text-xl font-bold text-slate-900">
                 Aucun groupe de dépenses actif
               </h2>
@@ -604,7 +637,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowGroupModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.newGroup}</span>
@@ -619,21 +652,21 @@ export default function App() {
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-24 bg-white border border-slate-200 rounded-lg animate-pulse"
+                    className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse"
                   />
                 ))}
               </div>
-              <div className="h-64 bg-white border border-slate-200 rounded-lg animate-pulse" />
+              <div className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse" />
             </div>
           )}
 
           {/* Active Group Workspace */}
           {activeGroup && groupDetail && (
             <>
-              {/* Group Subheader + Mobile quick controls */}
+              {/* Group Subheader + Quick Controls */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
-                  <h1 className="font-display text-2xl font-bold text-slate-900">
+                  <h1 className="font-display text-2xl font-extrabold text-slate-900">
                     {groupDetail.group.name}
                   </h1>
                   <p className="text-sm text-slate-500 mt-0.5">
@@ -650,7 +683,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setLocale((l) => (l === 'fr' ? 'ar' : 'fr'))}
-                    className="md:hidden px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-700"
+                    className="md:hidden px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-700"
                   >
                     {locale === 'fr' ? 'العربية' : 'FR'}
                   </button>
@@ -659,7 +692,7 @@ export default function App() {
                     onClick={() =>
                       setSettlementDraft({ open: true, transfer: null })
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5" />
                     <span>
@@ -671,12 +704,36 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Mobile segmented tab strip */}
+              <div className="lg:hidden flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto">
+                {navItems.map(([tabKey, label]) => (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => setActiveTab(tabKey)}
+                    className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                      activeTab === tabKey
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {/* TAB 1: OVERVIEW */}
               {activeTab === 'overview' && (
-                <div className="space-y-6">
+                <motion.div
+                  key="tab-overview"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-6"
+                >
                   {/* 4-column KPI strip */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
                       <span className="text-xs text-slate-500">
                         {t.totalSpent}
                       </span>
@@ -689,7 +746,7 @@ export default function App() {
                       </span>
                     </div>
 
-                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
                       <span className="text-xs text-slate-500">
                         {t.myBalance}
                       </span>
@@ -719,7 +776,7 @@ export default function App() {
                       </span>
                     </div>
 
-                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
                       <span className="text-xs text-slate-500">
                         {t.transfersAfter}
                       </span>
@@ -732,7 +789,7 @@ export default function App() {
                       </span>
                     </div>
 
-                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
                       <span className="text-xs text-slate-500">
                         {t.transfersSaved}
                       </span>
@@ -747,7 +804,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Debt Simplification Engine View */}
+                  {/* Debt Simplification Engine View (with SVG graph) */}
                   <DebtGraphView
                     summary={groupDetail.debtSummary}
                     currentUserId={user.id}
@@ -757,10 +814,16 @@ export default function App() {
                     }
                   />
 
-                  {/* Member Balance Sheet */}
-                  <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                  {/* Category Spending Distribution */}
+                  <CategoryBreakdown
+                    expenses={groupDetail.expenses}
+                    locale={locale}
+                  />
+
+                  {/* Member Balance Sheet with divergence bars */}
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                     <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-bold text-slate-900">
                         {t.memberBalances}
                       </h3>
                       <span className="text-xs text-slate-500">
@@ -776,14 +839,17 @@ export default function App() {
                             <th className="text-start font-medium px-5 py-3">
                               {locale === 'fr' ? 'Membre' : 'العضو'}
                             </th>
-                            <th className="text-end font-medium px-5 py-3">
+                            <th className="text-end font-medium px-4 py-3">
                               {t.paid}
                             </th>
-                            <th className="text-end font-medium px-5 py-3">
+                            <th className="text-end font-medium px-4 py-3">
                               {t.share}
                             </th>
-                            <th className="text-end font-medium px-5 py-3">
+                            <th className="text-end font-medium px-4 py-3">
                               {t.settledNet}
+                            </th>
+                            <th className="text-center font-medium px-4 py-3 hidden md:table-cell">
+                              {locale === 'fr' ? 'Position' : 'التوازن'}
                             </th>
                             <th className="text-end font-medium px-5 py-3">
                               {t.balance}
@@ -795,32 +861,68 @@ export default function App() {
                             const netSettlement =
                               b.settlementsPaidCentimes -
                               b.settlementsReceivedCentimes;
+                            const barPct = Math.min(
+                              100,
+                              Math.round(
+                                (Math.abs(b.netBalanceCentimes) /
+                                  maxAbsBalance) *
+                                  100
+                              )
+                            );
+
                             return (
                               <tr
                                 key={b.userId}
-                                className="hover:bg-slate-50/70 transition-colors"
+                                className="hover:bg-slate-50/80 transition-colors"
                               >
                                 <td className="px-5 py-3.5">
-                                  <div className="font-medium text-slate-900">
-                                    {b.fullName}
-                                    {b.userId === user.id && (
-                                      <span className="text-xs font-normal text-slate-500 ms-1.5">
-                                        ({locale === 'fr' ? 'Vous' : 'أنت'})
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-xs text-slate-500">
-                                    {b.email}
+                                  <div className="flex items-center gap-3">
+                                    <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
+                                      {getInitials(b.fullName)}
+                                    </span>
+                                    <div>
+                                      <div className="font-medium text-slate-900">
+                                        {b.fullName}
+                                        {b.userId === user.id && (
+                                          <span className="text-xs font-normal text-slate-500 ms-1.5">
+                                            ({locale === 'fr' ? 'Vous' : 'أنت'})
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-xs text-slate-500">
+                                        {b.email}
+                                      </div>
+                                    </div>
                                   </div>
                                 </td>
-                                <td className="px-5 py-3.5 text-end font-mono-num text-slate-700">
+                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-700">
                                   {formatMoney(b.totalPaidCentimes, 'DZD')}
                                 </td>
-                                <td className="px-5 py-3.5 text-end font-mono-num text-slate-700">
+                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-700">
                                   {formatMoney(b.totalShareCentimes, 'DZD')}
                                 </td>
-                                <td className="px-5 py-3.5 text-end font-mono-num text-slate-600">
+                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-600">
                                   {formatMoney(netSettlement, 'DZD', true)}
+                                </td>
+                                <td className="px-4 py-3.5 hidden md:table-cell">
+                                  <div className="w-32 mx-auto grid grid-cols-2 items-center h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div className="flex justify-end h-full border-e border-slate-300">
+                                      {b.netBalanceCentimes < 0 && (
+                                        <div
+                                          className="h-full bg-red-500 rounded-s-full"
+                                          style={{ width: `${barPct}%` }}
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="flex justify-start h-full">
+                                      {b.netBalanceCentimes > 0 && (
+                                        <div
+                                          className="h-full bg-emerald-600 rounded-e-full"
+                                          style={{ width: `${barPct}%` }}
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
                                 </td>
                                 <td className="px-5 py-3.5 text-end">
                                   <span
@@ -859,12 +961,18 @@ export default function App() {
                       </table>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               )}
 
               {/* TAB 2: EXPENSES */}
               {activeTab === 'expenses' && (
-                <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <motion.div
+                  key="tab-expenses"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs"
+                >
                   <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                     <div className="relative flex-1 max-w-sm">
                       <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
@@ -877,7 +985,7 @@ export default function App() {
                             ? 'Rechercher une dépense ou un payeur…'
                             : 'البحث عن مصروف أو دافع…'
                         }
-                        className="w-full ps-9 pe-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                        className="w-full ps-9 pe-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
                       />
                     </div>
 
@@ -924,7 +1032,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowExpenseModal(true)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800"
                       >
                         <Plus className="w-4 h-4" />
                         <span>{t.newExpense}</span>
@@ -940,7 +1048,7 @@ export default function App() {
                           exp.createdByUserId === user.id;
 
                         return (
-                          <div key={exp.id} className="p-5 space-y-3">
+                          <div key={exp.id} className="p-5 space-y-3 hover:bg-slate-50/50 transition-colors">
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                               <div className="min-w-0 space-y-1">
                                 <button
@@ -950,7 +1058,7 @@ export default function App() {
                                       isExpanded ? null : exp.id
                                     )
                                   }
-                                  className="text-start font-medium text-slate-900 hover:text-teal-700 transition-colors"
+                                  className="text-start font-semibold text-slate-900 hover:text-teal-700 transition-colors"
                                 >
                                   {exp.description}
                                 </button>
@@ -1034,11 +1142,11 @@ export default function App() {
                             </div>
 
                             {isExpanded && (
-                              <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
                                 {exp.shares.map((s) => (
                                   <div
                                     key={s.id}
-                                    className="flex items-center justify-between px-2.5 py-1.5 bg-white border border-slate-200 rounded"
+                                    className="flex items-center justify-between px-3 py-2 bg-white border border-slate-200 rounded-md"
                                   >
                                     <span className="text-slate-700 truncate">
                                       {s.userFullName}
@@ -1058,15 +1166,21 @@ export default function App() {
                       })}
                     </div>
                   )}
-                </div>
+                </motion.div>
               )}
 
               {/* TAB 3: SETTLEMENTS (STATE MACHINE) */}
               {activeTab === 'settlements' && (
-                <div className="space-y-4">
-                  <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <motion.div
+                  key="tab-settlements"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-4"
+                >
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
                     <div>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-bold text-slate-900">
                         {locale === 'fr'
                           ? 'Cycle de vie des règlements'
                           : 'دورة حياة التسويات'}
@@ -1082,7 +1196,7 @@ export default function App() {
                       onClick={() =>
                         setSettlementDraft({ open: true, transfer: null })
                       }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-4 h-4" />
                       <span>
@@ -1093,7 +1207,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                     {groupDetail.settlements.length === 0 ? (
                       <div className="p-10 text-center text-sm text-slate-500">
                         Aucun règlement enregistré dans ce groupe pour
@@ -1119,7 +1233,7 @@ export default function App() {
                               className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                             >
                               <div className="space-y-1">
-                                <div className="text-sm font-medium text-slate-900">
+                                <div className="text-sm font-semibold text-slate-900">
                                   {st.fromUserFullName} → {st.toUserFullName}
                                 </div>
                                 <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
@@ -1169,7 +1283,7 @@ export default function App() {
                                         'CONFIRME'
                                       )
                                     }
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 whitespace-nowrap"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 whitespace-nowrap"
                                   >
                                     <Check className="w-3.5 h-3.5" />
                                     <span>Confirmer réception</span>
@@ -1185,7 +1299,7 @@ export default function App() {
                                         'ANNULE'
                                       )
                                     }
-                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap"
+                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
                                   >
                                     Annuler
                                   </button>
@@ -1197,21 +1311,27 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                </div>
+                </motion.div>
               )}
 
               {/* TAB 4: MEMBERS & EXPORT */}
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <motion.div
+                  key="tab-members"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+                >
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
                     <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-bold text-slate-900">
                         Membres du groupe ({groupDetail.members.length})
                       </h3>
                       <button
                         type="button"
                         onClick={handleExportCsv}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>{t.exportCsv}</span>
@@ -1229,13 +1349,18 @@ export default function App() {
                             key={m.id}
                             className="px-5 py-3.5 flex items-center justify-between gap-3"
                           >
-                            <div className="min-w-0">
-                              <div className="text-sm font-medium text-slate-900 truncate">
-                                {m.fullName}
-                              </div>
-                              <div className="text-xs text-slate-500 truncate">
-                                {m.email} ·{' '}
-                                {m.role === 'OWNER' ? 'Créateur' : 'Membre'}
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
+                                {getInitials(m.fullName)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-slate-900 truncate">
+                                  {m.fullName}
+                                </div>
+                                <div className="text-xs text-slate-500 truncate">
+                                  {m.email} ·{' '}
+                                  {m.role === 'OWNER' ? 'Créateur' : 'Membre'}
+                                </div>
                               </div>
                             </div>
                             {canRemove && (
@@ -1253,8 +1378,8 @@ export default function App() {
                     </ul>
                   </div>
 
-                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4 h-fit">
-                    <h3 className="font-display text-base font-semibold text-slate-900">
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit shadow-xs">
+                    <h3 className="font-display text-base font-bold text-slate-900">
                       {t.addMember}
                     </h3>
                     <p className="text-xs text-slate-500">
@@ -1268,11 +1393,11 @@ export default function App() {
                         value={memberEmailInput}
                         onChange={(e) => setMemberEmailInput(e.target.value)}
                         placeholder="email@colocdz.dz"
-                        className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-teal-700"
+                        className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
                       />
 
                       {memberSuggestions.length > 0 && (
-                        <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
+                        <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
                           {memberSuggestions.map((u) => (
                             <button
                               key={u.id}
@@ -1295,7 +1420,7 @@ export default function App() {
                       <button
                         type="submit"
                         disabled={addingMember}
-                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-md hover:bg-teal-800 disabled:opacity-60"
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
                       >
                         <UserPlus className="w-4 h-4" />
                         <span>
@@ -1304,7 +1429,7 @@ export default function App() {
                       </button>
                     </form>
                   </div>
-                </div>
+                </motion.div>
               )}
             </>
           )}
