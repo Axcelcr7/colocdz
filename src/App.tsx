@@ -1,30 +1,58 @@
 import {
+  ArrowDownRight,
   ArrowLeftRight,
+  ArrowUpRight,
   BookOpen,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
   Download,
   ExternalLink,
   FolderPlus,
   Layers,
   LogOut,
   Menu,
+  Moon,
   Plus,
   Receipt,
   RefreshCw,
   Search,
+  Sun,
   Trash2,
   UserPlus,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { CategoryBreakdown } from './components/CategoryBreakdown.tsx';
 import { DebtGraphView } from './components/DebtGraphView.tsx';
 import { ExpenseModal } from './components/ExpenseModal.tsx';
 import { GroupModal } from './components/GroupModal.tsx';
+import {
+  AnimatedCounter,
+  LuminousButton,
+  ScrollReveal,
+  TiltSpotlightCard,
+  WorkspaceSkeleton,
+} from './components/MotionPrimitives.tsx';
 import { SettlementModal } from './components/SettlementModal.tsx';
+import { ToastStack, type ToastItem } from './components/ToastStack.tsx';
 import { ApiError, apiClient } from './services/apiClient.ts';
 import type {
   DebtTransfer,
@@ -42,6 +70,7 @@ import {
   formatMoney,
   type Locale,
 } from './utils/format.ts';
+import { useTheme } from './utils/theme.ts';
 
 type WorkspaceTab = 'overview' | 'expenses' | 'settlements' | 'members';
 
@@ -55,6 +84,11 @@ function getInitials(name: string): string {
 }
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollY } = useScroll();
+  const workspaceAmbientY = useTransform(scrollY, [0, 500], [0, 44]);
+
   const [user, setUser] = useState<PublicUser | null>(null);
   const [locale, setLocale] = useState<Locale>('fr');
   const [isServerWaking, setIsServerWaking] = useState(false);
@@ -70,6 +104,7 @@ export default function App() {
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   // Filters for expenses ledger
   const [expenseSearch, setExpenseSearch] = useState('');
@@ -94,6 +129,21 @@ export default function App() {
   const [addingMember, setAddingMember] = useState(false);
 
   const t = UI_TEXT[locale];
+
+  const pushToast = useCallback(
+    (tone: ToastItem['tone'], message: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   // Cold start /health monitor
   useEffect(() => {
@@ -211,7 +261,10 @@ export default function App() {
 
   async function refreshCurrentGroup() {
     if (!activeGroupId) return;
-    await Promise.all([loadGroups(activeGroupId), loadGroupDetail(activeGroupId)]);
+    await Promise.all([
+      loadGroups(activeGroupId),
+      loadGroupDetail(activeGroupId),
+    ]);
   }
 
   async function handleDeleteExpense(expenseId: number) {
@@ -220,12 +273,14 @@ export default function App() {
     try {
       await apiClient.deleteExpense(activeGroupId, expenseId);
       await refreshCurrentGroup();
+      pushToast('info', 'Dépense supprimée et soldes mis à jour.');
     } catch (err) {
-      setBannerError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : 'Suppression de la dépense impossible.'
-      );
+          : 'Suppression de la dépense impossible.';
+      setBannerError(msg);
+      pushToast('error', msg);
     }
   }
 
@@ -238,12 +293,19 @@ export default function App() {
     try {
       await apiClient.transitionSettlement(activeGroupId, settlementId, status);
       await refreshCurrentGroup();
+      pushToast(
+        status === 'CONFIRME' ? 'success' : 'info',
+        status === 'CONFIRME'
+          ? 'Règlement confirmé. Les dettes ont été recalculées.'
+          : 'Règlement annulé.'
+      );
     } catch (err) {
-      setBannerError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : 'Impossible de mettre à jour le statut du règlement.'
-      );
+          : 'Impossible de mettre à jour le statut du règlement.';
+      setBannerError(msg);
+      pushToast('error', msg);
     }
   }
 
@@ -257,12 +319,14 @@ export default function App() {
       setMemberEmailInput('');
       setMemberSuggestions([]);
       await refreshCurrentGroup();
+      pushToast('success', 'Nouveau membre ajouté au groupe.');
     } catch (err) {
-      setBannerError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : 'Impossible d’ajouter ce membre.'
-      );
+          : 'Impossible d’ajouter ce membre.';
+      setBannerError(msg);
+      pushToast('error', msg);
     } finally {
       setAddingMember(false);
     }
@@ -274,12 +338,14 @@ export default function App() {
     try {
       await apiClient.removeMember(activeGroupId, targetUserId);
       await refreshCurrentGroup();
+      pushToast('info', 'Membre retiré du groupe.');
     } catch (err) {
-      setBannerError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : 'Impossible de retirer ce membre.'
-      );
+          : 'Impossible de retirer ce membre.';
+      setBannerError(msg);
+      pushToast('error', msg);
     }
   }
 
@@ -317,6 +383,7 @@ export default function App() {
       .replace(/[^a-z0-9]+/g, '-')}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    pushToast('success', 'Export CSV téléchargé.');
   }
 
   const filteredExpenses = useMemo(() => {
@@ -339,24 +406,29 @@ export default function App() {
 
   const maxAbsBalance = useMemo(() => {
     if (!groupDetail) return 1;
-    const maxVal = Math.max(
+    return Math.max(
       1,
       ...groupDetail.debtSummary.balances.map((b) =>
         Math.abs(b.netBalanceCentimes)
       )
     );
-    return maxVal;
   }, [groupDetail]);
 
   if (!user) {
     return (
-      <AuthScreen
-        isServerWaking={isServerWaking}
-        onAuthenticated={(loggedUser, token) => {
-          apiClient.setToken(token);
-          setUser(loggedUser);
-        }}
-      />
+      <>
+        <AuthScreen
+          isServerWaking={isServerWaking}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onAuthenticated={(loggedUser, token) => {
+            apiClient.setToken(token);
+            setUser(loggedUser);
+            pushToast('success', `Bienvenue, ${loggedUser.fullName}.`);
+          }}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
     );
   }
 
@@ -369,6 +441,11 @@ export default function App() {
   const currentUserMemberRole =
     groupDetail?.members.find((m) => m.userId === user.id)?.role ?? 'MEMBER';
 
+  const beforeCount = groupDetail?.debtSummary.transactionsBeforeCount ?? 0;
+  const savedCount = groupDetail?.debtSummary.transactionsSaved ?? 0;
+  const reductionPct =
+    beforeCount > 0 ? Math.round((savedCount / beforeCount) * 100) : 0;
+
   const navItems = [
     ['overview', t.overview, Layers],
     ['expenses', t.expenses, Receipt],
@@ -379,34 +456,68 @@ export default function App() {
   return (
     <div
       dir={locale === 'ar' ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f4f6f8] flex"
+      className="min-h-screen bg-[#f6f7f5] dark:bg-[#060b0a] text-slate-900 dark:text-slate-100 flex relative"
     >
-      {/* Mobile Sidebar Backdrop */}
-      {mobileMenuOpen && (
+      {/* Subtle scroll-parallax radial ambient background */}
+      <motion.div
+        aria-hidden="true"
+        style={prefersReducedMotion ? undefined : { y: workspaceAmbientY }}
+        className="pointer-events-none fixed inset-x-0 top-0 h-80 opacity-45 dark:opacity-30 z-0"
+      >
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
+          className="w-full h-full"
+          style={{
+            background:
+              'radial-gradient(ellipse 65% 55% at 60% -15%, rgba(16, 185, 129, 0.14), transparent)',
+          }}
         />
-      )}
+      </motion.div>
 
-      {/* Sidebar */}
+      {/* Mobile Sidebar Backdrop with AnimatePresence */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Sidebar — Deep Obsidian-Emerald Anchor */}
       <aside
-        className={`fixed inset-y-0 z-50 w-64 bg-white border-e border-slate-200 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 z-50 w-72 bg-[#071512] dark:bg-[#050a09] text-slate-200 border-e border-white/10 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileMenuOpen
             ? 'translate-x-0'
             : locale === 'ar'
               ? 'translate-x-full lg:translate-x-0'
               : '-translate-x-full lg:translate-x-0'
         }`}
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 20% 0%, rgba(16, 185, 129, 0.14), transparent 42%)',
+        }}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-            ColocDZ
-          </span>
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <motion.span
+              whileHover={prefersReducedMotion ? undefined : { rotate: -4, scale: 1.05 }}
+              transition={{ duration: 0.16 }}
+              className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 font-display text-sm font-extrabold flex items-center justify-center shrink-0"
+            >
+              DZ
+            </motion.span>
+            <span className="font-display text-lg font-extrabold tracking-tight text-white">
+              ColocDZ
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1 text-slate-500 hover:text-slate-900"
+            className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded-lg"
             aria-label="Fermer le menu"
           >
             <X className="w-5 h-5" />
@@ -415,28 +526,30 @@ export default function App() {
 
         <div className="p-4 flex-1 overflow-y-auto space-y-6">
           {/* Group Navigation */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="px-2 flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
+              <span className="text-[11px] font-semibold tracking-wider text-slate-400">
                 {t.myGroups}
               </span>
-              <button
+              <motion.button
                 type="button"
+                whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
                 onClick={() => setShowGroupModal(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors"
               >
                 <FolderPlus className="w-3.5 h-3.5" />
                 <span>{locale === 'fr' ? 'Créer' : 'إنشاء'}</span>
-              </button>
+              </motion.button>
             </div>
 
             {loadingGroups && groups.length === 0 ? (
               <div className="space-y-2 px-2">
-                <div className="h-11 bg-slate-100 rounded-lg animate-pulse" />
-                <div className="h-11 bg-slate-100 rounded-lg animate-pulse" />
+                <div className="h-12 bg-white/10 rounded-xl animate-pulse" />
+                <div className="h-12 bg-white/10 rounded-xl animate-pulse" />
               </div>
             ) : groups.length === 0 ? (
-              <p className="px-2 text-xs text-slate-500">
+              <p className="px-2 text-xs text-slate-400">
                 Aucun groupe pour le moment.
               </p>
             ) : (
@@ -444,26 +557,43 @@ export default function App() {
                 {groups.map((grp) => {
                   const selected = grp.id === activeGroupId;
                   return (
-                    <button
+                    <motion.button
                       key={grp.id}
                       type="button"
+                      whileHover={prefersReducedMotion ? undefined : { x: 2 }}
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
                       onClick={() => {
                         setActiveGroupId(grp.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`w-full text-start px-3 py-2.5 rounded-lg text-sm transition-colors ${
+                      className={`relative w-full text-start px-3.5 py-2.5 rounded-xl text-sm transition-colors ${
                         selected
-                          ? 'bg-teal-50/80 text-teal-950 font-semibold border border-teal-200'
-                          : 'text-slate-700 hover:bg-slate-100 border border-transparent'
+                          ? 'text-white font-semibold'
+                          : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                       }`}
                     >
-                      <div className="truncate">{grp.name}</div>
-                      <div className="text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                      {selected && (
+                        <motion.span
+                          layoutId="sidebar-active-group"
+                          transition={{
+                            type: 'spring',
+                            stiffness: 380,
+                            damping: 32,
+                          }}
+                          className="absolute inset-0 bg-emerald-500/15 border border-emerald-400/35 rounded-xl shadow-xs"
+                        />
+                      )}
+                      <div className="relative z-10 truncate">{grp.name}</div>
+                      <div
+                        className={`relative z-10 text-[11px] font-normal truncate mt-0.5 ${
+                          selected ? 'text-emerald-200/80' : 'text-slate-400'
+                        }`}
+                      >
                         {GROUP_CATEGORY_LABELS[grp.category][locale]} ·{' '}
                         {grp.memberCount}{' '}
                         {locale === 'fr' ? 'membres' : 'أعضاء'}
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -472,42 +602,70 @@ export default function App() {
 
           {/* Workspace Sections */}
           {activeGroup && (
-            <div className="space-y-1 border-t border-slate-200 pt-4">
-              <div className="px-2 pb-1 text-xs font-medium text-slate-500">
+            <div className="space-y-1 border-t border-white/10 pt-5">
+              <div className="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400">
                 {locale === 'fr' ? 'Navigation' : 'القائمة'}
               </div>
-              {navItems.map(([tabKey, label, Icon]) => (
-                <button
-                  key={tabKey}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tabKey);
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
-                    activeTab === tabKey
-                      ? 'bg-slate-900 text-white font-medium'
-                      : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
+              {navItems.map(([tabKey, label, Icon]) => {
+                const isActive = activeTab === tabKey;
+                return (
+                  <motion.button
+                    key={tabKey}
+                    type="button"
+                    whileHover={prefersReducedMotion ? undefined : { x: 2 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+                    onClick={() => {
+                      setActiveTab(tabKey);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`relative w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm transition-colors ${
+                      isActive
+                        ? 'text-white font-medium'
+                        : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="sidebar-active-tab"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 400,
+                          damping: 32,
+                        }}
+                        className="absolute inset-0 bg-gradient-to-r from-emerald-600 to-teal-700 rounded-xl shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {tabKey === 'expenses' && groupDetail && (
+                      <span className="relative z-10 font-mono-num text-[11px] opacity-85">
+                        {groupDetail.expenses.length}
+                      </span>
+                    )}
+                    {tabKey === 'settlements' && groupDetail && (
+                      <span className="relative z-10 font-mono-num text-[11px] opacity-85">
+                        {groupDetail.settlements.length}
+                      </span>
+                    )}
+                  </motion.button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        <div className="p-4 border-t border-slate-200 space-y-2">
-          <div className="px-3 py-2 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
+        <div className="p-4 border-t border-white/10 space-y-2.5">
+          <div className="px-3 py-2.5 flex items-center gap-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+            <span className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 font-display text-xs font-bold flex items-center justify-center shrink-0">
               {getInitials(user.fullName)}
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 truncate">
+              <div className="text-xs font-semibold text-white truncate">
                 {user.fullName}
               </div>
-              <div className="text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] text-slate-400 truncate">
                 {user.email}
               </div>
             </div>
@@ -517,7 +675,7 @@ export default function App() {
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+            className="flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] rounded-xl transition-colors"
           >
             <span className="flex items-center gap-2">
               <BookOpen className="w-4 h-4" />
@@ -529,147 +687,172 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Contract: 3 zones */}
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
+      <div className="flex-1 min-w-0 flex flex-col relative z-10">
+        {/* Top Bar Contract: strictly 3 zones separated by gap-8 */}
+        <header className="sticky top-0 z-30 bg-white/85 dark:bg-[#08100e]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-8">
           {/* Zone 1: Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-md"
+              className="lg:hidden p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
               aria-label="Ouvrir le menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
+              <span className="text-slate-400 dark:text-slate-500 hidden sm:inline whitespace-nowrap">
                 ColocDZ
               </span>
-              <span className="text-slate-300 hidden sm:inline">/</span>
-              <span className="font-display font-bold text-slate-900 truncate">
+              <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">
+                /
+              </span>
+              <span className="font-display font-bold text-slate-900 dark:text-white truncate">
                 {activeGroup ? activeGroup.name : t.myGroups}
               </span>
             </div>
           </div>
 
-          {/* Zone 2: Quiet utility links */}
-          <div className="hidden md:flex items-center gap-5 text-sm text-slate-600 shrink-0">
-            <button
+          {/* Zone 2: Quiet utility controls */}
+          <div className="hidden md:flex items-center gap-4 text-sm text-slate-600 dark:text-slate-300 shrink-0">
+            <motion.button
               type="button"
-              onClick={() => setLocale((l) => (l === 'fr' ? 'ar' : 'fr'))}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 font-medium"
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 font-medium"
             >
-              {locale === 'fr' ? 'العربية (RTL)' : 'Français (LTR)'}
-            </button>
-            <span className="text-slate-300" aria-hidden="true">
+              {isDark ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-slate-600" />
+              )}
+              <span>{isDark ? 'Clair' : 'Sombre'}</span>
+            </motion.button>
+            <span className="text-slate-300 dark:text-white/15" aria-hidden="true">
               |
             </span>
-            <button
+            <motion.button
               type="button"
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+              onClick={() => setLocale((l) => (l === 'fr' ? 'ar' : 'fr'))}
+              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 font-medium"
+            >
+              {locale === 'fr' ? 'العربية (RTL)' : 'Français (LTR)'}
+            </motion.button>
+            <span className="text-slate-300 dark:text-white/15" aria-hidden="true">
+              |
+            </span>
+            <motion.button
+              type="button"
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-red-700 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 transition-colors whitespace-nowrap shrink-0"
             >
               <LogOut className="w-4 h-4" />
               <span>{t.logout}</span>
-            </button>
+            </motion.button>
           </div>
 
           {/* Zone 3: 1 Primary Action */}
           <div className="shrink-0 flex items-center gap-2">
             {activeGroup ? (
-              <button
+              <LuminousButton
                 type="button"
                 onClick={() => setShowExpenseModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm hover:shadow-md transition-all whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.newExpense}</span>
-              </button>
+              </LuminousButton>
             ) : (
-              <button
+              <LuminousButton
                 type="button"
                 onClick={() => setShowGroupModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm hover:shadow-md transition-all whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.newGroup}</span>
-              </button>
+              </LuminousButton>
             )}
           </div>
         </header>
 
         {isServerWaking && (
-          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 text-sm text-amber-900 flex items-center gap-2">
+          <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 px-6 py-2.5 text-sm text-amber-900 dark:text-amber-200 flex items-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
             <span>{t.loadingServer}</span>
           </div>
         )}
 
-        {bannerError && (
-          <div
-            role="alert"
-            className="mx-6 mt-4 p-3.5 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between gap-3 text-sm text-red-800"
-          >
-            <span>{bannerError}</span>
-            <button
-              type="button"
-              onClick={() => setBannerError(null)}
-              className="p-1 text-red-600 hover:text-red-900"
-              aria-label="Fermer l’alerte"
+        <AnimatePresence>
+          {bannerError && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              role="alert"
+              className="mx-4 sm:mx-6 mt-4 p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 rounded-xl flex items-center justify-between gap-3 text-sm text-rose-800 dark:text-rose-200"
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+              <span>{bannerError}</span>
+              <button
+                type="button"
+                onClick={() => setBannerError(null)}
+                className="p-1 text-rose-600 dark:text-rose-300 hover:text-rose-900 dark:hover:text-white"
+                aria-label="Fermer l’alerte"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
           {/* Empty State if no groups */}
           {!loadingGroups && groups.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4 shadow-xs">
-              <h2 className="font-display text-xl font-bold text-slate-900">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-10 text-center space-y-4 shadow-xs"
+            >
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                 Aucun groupe de dépenses actif
               </h2>
-              <p className="text-sm text-slate-600 max-w-md mx-auto">
+              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto">
                 Créez votre premier groupe pour suivre vos dépenses de colocation
                 ou de voyage étudiant et calculer les remboursements optimaux.
               </p>
-              <button
+              <LuminousButton
                 type="button"
                 onClick={() => setShowGroupModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.newGroup}</span>
-              </button>
-            </div>
+              </LuminousButton>
+            </motion.div>
           )}
 
-          {/* Loading Skeleton */}
+          {/* Modern Shimmer Skeleton Loading */}
           {activeGroup && loadingDetail && !groupDetail && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((n) => (
-                  <div
-                    key={n}
-                    className="h-24 bg-white border border-slate-200 rounded-xl animate-pulse"
-                  />
-                ))}
-              </div>
-              <div className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse" />
-            </div>
+            <WorkspaceSkeleton locale={locale} />
           )}
 
           {/* Active Group Workspace */}
           {activeGroup && groupDetail && (
             <>
               {/* Group Subheader + Quick Controls */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <motion.div
+                key={`header-${groupDetail.group.id}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+              >
                 <div>
-                  <h1 className="font-display text-2xl font-extrabold text-slate-900">
+                  <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 dark:text-white text-balance">
                     {groupDetail.group.name}
                   </h1>
-                  <p className="text-sm text-slate-500 mt-0.5">
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                     {GROUP_CATEGORY_LABELS[groupDetail.group.category][locale]} ·{' '}
                     {groupDetail.members.length}{' '}
                     {locale === 'fr' ? 'membres' : 'أعضاء'}
@@ -682,437 +865,553 @@ export default function App() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
+                    onClick={toggleTheme}
+                    aria-label={isDark ? 'Mode clair' : 'Mode sombre'}
+                    className="md:hidden p-2 bg-white dark:bg-[#0e1715] border border-slate-300 dark:border-white/15 rounded-xl text-slate-700 dark:text-slate-200"
+                  >
+                    {isDark ? (
+                      <Sun className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Moon className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setLocale((l) => (l === 'fr' ? 'ar' : 'fr'))}
-                    className="md:hidden px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-700"
+                    className="md:hidden px-3 py-2 text-xs font-medium bg-white dark:bg-[#0e1715] border border-slate-300 dark:border-white/15 rounded-xl text-slate-700 dark:text-slate-200"
                   >
                     {locale === 'fr' ? 'العربية' : 'FR'}
                   </button>
                   <button
                     type="button"
+                    onClick={handleLogout}
+                    className="md:hidden px-3 py-2 text-xs font-medium bg-white dark:bg-[#0e1715] border border-slate-300 dark:border-white/15 rounded-xl text-rose-700 dark:text-rose-400"
+                  >
+                    {t.logout}
+                  </button>
+                  <motion.button
+                    type="button"
+                    whileHover={prefersReducedMotion ? undefined : { y: -1 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
                     onClick={() =>
                       setSettlementDraft({ open: true, transfer: null })
                     }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0e1715] border border-slate-300 dark:border-white/15 rounded-xl hover:bg-slate-50 dark:hover:bg-white/[0.06] hover:border-slate-400 dark:hover:border-white/25 shadow-2xs transition-colors whitespace-nowrap"
                   >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span>
                       {locale === 'fr'
                         ? 'Enregistrer un règlement'
                         : 'تسجيل تسوية'}
                     </span>
-                  </button>
+                  </motion.button>
                 </div>
-              </div>
+              </motion.div>
 
               {/* Mobile segmented tab strip */}
-              <div className="lg:hidden flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto">
+              <div className="lg:hidden flex items-center gap-1 p-1 bg-slate-200/80 dark:bg-white/[0.06] border border-slate-200/60 dark:border-white/10 rounded-xl overflow-x-auto">
                 {navItems.map(([tabKey, label]) => (
                   <button
                     key={tabKey}
                     type="button"
                     onClick={() => setActiveTab(tabKey)}
-                    className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                    className={`relative flex-1 px-3 py-2 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
                       activeTab === tabKey
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600'
+                        ? 'text-slate-900 dark:text-white font-semibold'
+                        : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    {label}
+                    {activeTab === tabKey && (
+                      <motion.span
+                        layoutId="mobile-tab-pill"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 420,
+                          damping: 32,
+                        }}
+                        className="absolute inset-0 bg-white dark:bg-[#162420] rounded-lg shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
                   </button>
                 ))}
               </div>
 
-              {/* TAB 1: OVERVIEW */}
-              {activeTab === 'overview' && (
-                <motion.div
-                  key="tab-overview"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-6"
-                >
-                  {/* 4-column KPI strip */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
-                      <span className="text-xs text-slate-500">
-                        {t.totalSpent}
-                      </span>
-                      <div className="font-mono-num text-xl font-bold text-slate-900">
-                        {formatMoney(totalGroupSpent, 'DZD')}
+              {/* Animated Page Transitions across Tabs */}
+              <AnimatePresence mode="wait">
+                {/* TAB 1: OVERVIEW */}
+                {activeTab === 'overview' && (
+                  <motion.div
+                    key={`tab-overview-${groupDetail.group.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-6"
+                  >
+                    {/* 4-column 3D Tilt Spotlight KPI strip with Animated Counters */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="group">
+                        <TiltSpotlightCard
+                          isDark={isDark}
+                          className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 shadow-xs hover:shadow-md dark:hover:border-emerald-500/30 transition-shadow"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                              {t.totalSpent}
+                            </span>
+                            <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                              <AnimatedCounter
+                                value={totalGroupSpent}
+                                kind="money"
+                              />
+                            </div>
+                            <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                              {groupDetail.expenses.length}{' '}
+                              {locale === 'fr' ? 'dépenses' : 'مصاريف'}
+                            </span>
+                          </div>
+                        </TiltSpotlightCard>
                       </div>
-                      <span className="text-xs text-slate-400">
-                        {groupDetail.expenses.length}{' '}
-                        {locale === 'fr' ? 'dépenses' : 'مصاريف'}
-                      </span>
-                    </div>
 
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
-                      <span className="text-xs text-slate-500">
-                        {t.myBalance}
-                      </span>
-                      <div
-                        className={`font-mono-num text-xl font-bold ${
-                          myBalance > 0
-                            ? 'text-emerald-700'
-                            : myBalance < 0
-                              ? 'text-red-700'
-                              : 'text-slate-900'
-                        }`}
-                      >
-                        {formatMoney(myBalance, 'DZD', true)}
-                      </div>
-                      <span className="text-xs text-slate-500">
-                        {myBalance > 0
-                          ? locale === 'fr'
-                            ? 'À recevoir'
-                            : 'مستحق لك'
-                          : myBalance < 0
-                            ? locale === 'fr'
-                              ? 'À rembourser'
-                              : 'مستحق عليك'
-                            : locale === 'fr'
-                              ? 'Compte équilibré'
-                              : 'متوازن'}
-                      </span>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
-                      <span className="text-xs text-slate-500">
-                        {t.transfersAfter}
-                      </span>
-                      <div className="font-mono-num text-xl font-bold text-slate-900">
-                        {groupDetail.debtSummary.transactionsAfterCount}
-                      </div>
-                      <span className="text-xs text-slate-500 font-mono-num">
-                        {locale === 'fr' ? 'Au lieu de' : 'بدلاً من'}{' '}
-                        {groupDetail.debtSummary.transactionsBeforeCount}
-                      </span>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1 shadow-xs">
-                      <span className="text-xs text-slate-500">
-                        {t.transfersSaved}
-                      </span>
-                      <div className="font-mono-num text-xl font-bold text-teal-700">
-                        -{groupDetail.debtSummary.transactionsSaved}
-                      </div>
-                      <span className="text-xs text-slate-500">
-                        {locale === 'fr'
-                          ? 'Graphe optimisé'
-                          : 'تبسيط الرسم البياني'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Debt Simplification Engine View (with SVG graph) */}
-                  <DebtGraphView
-                    summary={groupDetail.debtSummary}
-                    currentUserId={user.id}
-                    locale={locale}
-                    onProposeTransfer={(tr) =>
-                      setSettlementDraft({ open: true, transfer: tr })
-                    }
-                  />
-
-                  {/* Category Spending Distribution */}
-                  <CategoryBreakdown
-                    expenses={groupDetail.expenses}
-                    locale={locale}
-                  />
-
-                  {/* Member Balance Sheet with divergence bars */}
-                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                    <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                      <h3 className="font-display text-base font-bold text-slate-900">
-                        {t.memberBalances}
-                      </h3>
-                      <span className="text-xs text-slate-500">
-                        {locale === 'fr'
-                          ? 'Calcul exact en centimes DZD'
-                          : 'حساب دقيق بالسنتيم'}
-                      </span>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
-                          <tr>
-                            <th className="text-start font-medium px-5 py-3">
-                              {locale === 'fr' ? 'Membre' : 'العضو'}
-                            </th>
-                            <th className="text-end font-medium px-4 py-3">
-                              {t.paid}
-                            </th>
-                            <th className="text-end font-medium px-4 py-3">
-                              {t.share}
-                            </th>
-                            <th className="text-end font-medium px-4 py-3">
-                              {t.settledNet}
-                            </th>
-                            <th className="text-center font-medium px-4 py-3 hidden md:table-cell">
-                              {locale === 'fr' ? 'Position' : 'التوازن'}
-                            </th>
-                            <th className="text-end font-medium px-5 py-3">
-                              {t.balance}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {groupDetail.debtSummary.balances.map((b) => {
-                            const netSettlement =
-                              b.settlementsPaidCentimes -
-                              b.settlementsReceivedCentimes;
-                            const barPct = Math.min(
-                              100,
-                              Math.round(
-                                (Math.abs(b.netBalanceCentimes) /
-                                  maxAbsBalance) *
-                                  100
-                              )
-                            );
-
-                            return (
-                              <tr
-                                key={b.userId}
-                                className="hover:bg-slate-50/80 transition-colors"
-                              >
-                                <td className="px-5 py-3.5">
-                                  <div className="flex items-center gap-3">
-                                    <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
-                                      {getInitials(b.fullName)}
-                                    </span>
-                                    <div>
-                                      <div className="font-medium text-slate-900">
-                                        {b.fullName}
-                                        {b.userId === user.id && (
-                                          <span className="text-xs font-normal text-slate-500 ms-1.5">
-                                            ({locale === 'fr' ? 'Vous' : 'أنت'})
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="text-xs text-slate-500">
-                                        {b.email}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-700">
-                                  {formatMoney(b.totalPaidCentimes, 'DZD')}
-                                </td>
-                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-700">
-                                  {formatMoney(b.totalShareCentimes, 'DZD')}
-                                </td>
-                                <td className="px-4 py-3.5 text-end font-mono-num text-slate-600">
-                                  {formatMoney(netSettlement, 'DZD', true)}
-                                </td>
-                                <td className="px-4 py-3.5 hidden md:table-cell">
-                                  <div className="w-32 mx-auto grid grid-cols-2 items-center h-2 bg-slate-100 rounded-full overflow-hidden">
-                                    <div className="flex justify-end h-full border-e border-slate-300">
-                                      {b.netBalanceCentimes < 0 && (
-                                        <div
-                                          className="h-full bg-red-500 rounded-s-full"
-                                          style={{ width: `${barPct}%` }}
-                                        />
-                                      )}
-                                    </div>
-                                    <div className="flex justify-start h-full">
-                                      {b.netBalanceCentimes > 0 && (
-                                        <div
-                                          className="h-full bg-emerald-600 rounded-e-full"
-                                          style={{ width: `${barPct}%` }}
-                                        />
-                                      )}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5 text-end">
-                                  <span
-                                    className={`font-mono-num font-semibold ${
-                                      b.netBalanceCentimes > 0
-                                        ? 'text-emerald-700'
-                                        : b.netBalanceCentimes < 0
-                                          ? 'text-red-700'
-                                          : 'text-slate-600'
-                                    }`}
-                                  >
-                                    {formatMoney(
-                                      b.netBalanceCentimes,
-                                      'DZD',
-                                      true
-                                    )}
+                      <div className="group">
+                        <TiltSpotlightCard
+                          isDark={isDark}
+                          className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 shadow-xs hover:shadow-md dark:hover:border-emerald-500/30 transition-shadow"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                              {t.myBalance}
+                            </span>
+                            <div
+                              className={`font-mono-num text-2xl font-bold tracking-tight ${
+                                myBalance > 0
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : myBalance < 0
+                                    ? 'text-rose-700 dark:text-rose-400'
+                                    : 'text-slate-900 dark:text-white'
+                              }`}
+                            >
+                              <AnimatedCounter
+                                value={myBalance}
+                                kind="money"
+                                showPlus
+                              />
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                              {myBalance > 0 ? (
+                                <>
+                                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span>
+                                    {locale === 'fr' ? 'À recevoir' : 'مستحق لك'}
                                   </span>
-                                  <div className="text-[11px] text-slate-500">
-                                    {b.netBalanceCentimes > 0
-                                      ? locale === 'fr'
-                                        ? 'Créditeur'
-                                        : 'دائن'
-                                      : b.netBalanceCentimes < 0
-                                        ? locale === 'fr'
-                                          ? 'Débiteur'
-                                          : 'مدين'
-                                        : locale === 'fr'
-                                          ? 'Équilibré'
-                                          : 'متوازن'}
-                                  </div>
-                                </td>
+                                </>
+                              ) : myBalance < 0 ? (
+                                <>
+                                  <ArrowDownRight className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                                  <span>
+                                    {locale === 'fr'
+                                      ? 'À rembourser'
+                                      : 'مستحق عليك'}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span>
+                                    {locale === 'fr'
+                                      ? 'Compte équilibré'
+                                      : 'متوازن'}
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          </div>
+                        </TiltSpotlightCard>
+                      </div>
+
+                      <div className="group">
+                        <TiltSpotlightCard
+                          isDark={isDark}
+                          className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 shadow-xs hover:shadow-md dark:hover:border-emerald-500/30 transition-shadow"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                              {t.transfersAfter}
+                            </span>
+                            <div className="font-mono-num text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                              <AnimatedCounter
+                                value={
+                                  groupDetail.debtSummary.transactionsAfterCount
+                                }
+                                kind="integer"
+                              />
+                            </div>
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num block">
+                              {locale === 'fr' ? 'Au lieu de' : 'بدلاً من'}{' '}
+                              {groupDetail.debtSummary.transactionsBeforeCount}
+                            </span>
+                          </div>
+                        </TiltSpotlightCard>
+                      </div>
+
+                      <div className="group">
+                        <TiltSpotlightCard
+                          isDark={isDark}
+                          className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 shadow-xs hover:shadow-md dark:hover:border-emerald-500/30 transition-shadow"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                              {t.transfersSaved}
+                            </span>
+                            <div className="font-mono-num text-2xl font-bold text-emerald-700 dark:text-emerald-400 tracking-tight">
+                              <AnimatedCounter
+                                value={savedCount}
+                                kind="integer"
+                                prefix="-"
+                              />
+                            </div>
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num block">
+                              {reductionPct > 0
+                                ? `-${reductionPct}% ${locale === 'fr' ? 'de flux' : 'تحويلات'}`
+                                : locale === 'fr'
+                                  ? 'Graphe optimisé'
+                                  : 'تبسيط الرسم البياني'}
+                            </span>
+                          </div>
+                        </TiltSpotlightCard>
+                      </div>
+                    </div>
+
+                    {/* Debt Simplification Engine View */}
+                    <DebtGraphView
+                      summary={groupDetail.debtSummary}
+                      currentUserId={user.id}
+                      locale={locale}
+                      isDark={isDark}
+                      onProposeTransfer={(tr) =>
+                        setSettlementDraft({ open: true, transfer: tr })
+                      }
+                    />
+
+                    {/* Category Spending Distribution */}
+                    <CategoryBreakdown
+                      expenses={groupDetail.expenses}
+                      locale={locale}
+                    />
+
+                    {/* Member Balance Sheet with ScrollReveal & animated divergence bars */}
+                    <ScrollReveal delay={0.05}>
+                      <div className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs">
+                        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-4">
+                          <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                            {t.memberBalances}
+                          </h3>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {locale === 'fr'
+                              ? 'Calcul exact en centimes DZD'
+                              : 'حساب دقيق بالسنتيم'}
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm">
+                            <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400">
+                              <tr>
+                                <th className="text-start font-medium px-5 sm:px-6 py-3">
+                                  {locale === 'fr' ? 'Membre' : 'العضو'}
+                                </th>
+                                <th className="text-end font-medium px-4 py-3">
+                                  {t.paid}
+                                </th>
+                                <th className="text-end font-medium px-4 py-3">
+                                  {t.share}
+                                </th>
+                                <th className="text-end font-medium px-4 py-3">
+                                  {t.settledNet}
+                                </th>
+                                <th className="text-center font-medium px-4 py-3 hidden md:table-cell">
+                                  {locale === 'fr' ? 'Position' : 'التوازن'}
+                                </th>
+                                <th className="text-end font-medium px-5 sm:px-6 py-3">
+                                  {t.balance}
+                                </th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                              {groupDetail.debtSummary.balances.map(
+                                (b, idx) => {
+                                  const netSettlement =
+                                    b.settlementsPaidCentimes -
+                                    b.settlementsReceivedCentimes;
+                                  const barPct = Math.min(
+                                    100,
+                                    Math.round(
+                                      (Math.abs(b.netBalanceCentimes) /
+                                        maxAbsBalance) *
+                                        100
+                                    )
+                                  );
 
-              {/* TAB 2: EXPENSES */}
-              {activeTab === 'expenses' && (
-                <motion.div
-                  key="tab-expenses"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs"
-                >
-                  <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                    <div className="relative flex-1 max-w-sm">
-                      <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={expenseSearch}
-                        onChange={(e) => setExpenseSearch(e.target.value)}
-                        placeholder={
-                          locale === 'fr'
-                            ? 'Rechercher une dépense ou un payeur…'
-                            : 'البحث عن مصروف أو دافع…'
-                        }
-                        className="w-full ps-9 pe-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
-                      />
-                    </div>
+                                  return (
+                                    <tr
+                                      key={b.userId}
+                                      className="hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors"
+                                    >
+                                      <td className="px-5 sm:px-6 py-3.5">
+                                        <div className="flex items-center gap-3">
+                                          <span className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/25 text-emerald-800 dark:text-emerald-300 font-display text-xs font-bold flex items-center justify-center shrink-0">
+                                            {getInitials(b.fullName)}
+                                          </span>
+                                          <div>
+                                            <div className="font-medium text-slate-900 dark:text-white">
+                                              {b.fullName}
+                                              {b.userId === user.id && (
+                                                <span className="text-xs font-normal text-slate-500 dark:text-slate-400 ms-1.5">
+                                                  (
+                                                  {locale === 'fr'
+                                                    ? 'Vous'
+                                                    : 'أنت'}
+                                                  )
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                                              {b.email}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3.5 text-end font-mono-num text-slate-700 dark:text-slate-200">
+                                        {formatMoney(b.totalPaidCentimes, 'DZD')}
+                                      </td>
+                                      <td className="px-4 py-3.5 text-end font-mono-num text-slate-700 dark:text-slate-200">
+                                        {formatMoney(
+                                          b.totalShareCentimes,
+                                          'DZD'
+                                        )}
+                                      </td>
+                                      <td className="px-4 py-3.5 text-end font-mono-num text-slate-600 dark:text-slate-300">
+                                        {formatMoney(netSettlement, 'DZD', true)}
+                                      </td>
+                                      <td className="px-4 py-3.5 hidden md:table-cell">
+                                        <div className="w-32 mx-auto grid grid-cols-2 items-center h-2 bg-slate-100 dark:bg-white/[0.08] rounded-full overflow-hidden">
+                                          <div className="flex justify-end h-full border-e border-slate-300 dark:border-white/20">
+                                            {b.netBalanceCentimes < 0 && (
+                                              <motion.div
+                                                initial={
+                                                  prefersReducedMotion
+                                                    ? false
+                                                    : { scaleX: 0 }
+                                                }
+                                                whileInView={{ scaleX: 1 }}
+                                                viewport={{
+                                                  once: true,
+                                                  amount: 0.2,
+                                                }}
+                                                transition={{
+                                                  duration: 0.45,
+                                                  delay: idx * 0.04,
+                                                  ease: [0.16, 1, 0.3, 1],
+                                                }}
+                                                className="h-full bg-rose-500 rounded-s-full origin-right"
+                                                style={{ width: `${barPct}%` }}
+                                              />
+                                            )}
+                                          </div>
+                                          <div className="flex justify-start h-full">
+                                            {b.netBalanceCentimes > 0 && (
+                                              <motion.div
+                                                initial={
+                                                  prefersReducedMotion
+                                                    ? false
+                                                    : { scaleX: 0 }
+                                                }
+                                                whileInView={{ scaleX: 1 }}
+                                                viewport={{
+                                                  once: true,
+                                                  amount: 0.2,
+                                                }}
+                                                transition={{
+                                                  duration: 0.45,
+                                                  delay: idx * 0.04,
+                                                  ease: [0.16, 1, 0.3, 1],
+                                                }}
+                                                className="h-full bg-emerald-500 rounded-e-full origin-left"
+                                                style={{ width: `${barPct}%` }}
+                                              />
+                                            )}
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="px-5 sm:px-6 py-3.5 text-end">
+                                        <span
+                                          className={`font-mono-num font-semibold ${
+                                            b.netBalanceCentimes > 0
+                                              ? 'text-emerald-700 dark:text-emerald-400'
+                                              : b.netBalanceCentimes < 0
+                                                ? 'text-rose-700 dark:text-rose-400'
+                                                : 'text-slate-600 dark:text-slate-300'
+                                          }`}
+                                        >
+                                          {formatMoney(
+                                            b.netBalanceCentimes,
+                                            'DZD',
+                                            true
+                                          )}
+                                        </span>
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                          {b.netBalanceCentimes > 0
+                                            ? locale === 'fr'
+                                              ? 'Créditeur'
+                                              : 'دائن'
+                                            : b.netBalanceCentimes < 0
+                                              ? locale === 'fr'
+                                                ? 'Débiteur'
+                                                : 'مدين'
+                                              : locale === 'fr'
+                                                ? 'Équilibré'
+                                                : 'متوازن'}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                }
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </ScrollReveal>
+                  </motion.div>
+                )}
 
-                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
-                      <button
-                        type="button"
-                        onClick={() => setExpenseCategoryFilter('ALL')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
-                          expenseCategoryFilter === 'ALL'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {locale === 'fr' ? 'Toutes' : 'الكل'}
-                      </button>
-                      {(
-                        Object.keys(
-                          EXPENSE_CATEGORY_LABELS
-                        ) as ExpenseCategory[]
-                      ).map((cat) => (
+                {/* TAB 2: EXPENSES */}
+                {activeTab === 'expenses' && (
+                  <motion.div
+                    key={`tab-expenses-${groupDetail.group.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs"
+                  >
+                    <div className="p-5 sm:p-6 border-b border-slate-200 dark:border-white/10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                      <div className="relative flex-1 max-w-sm">
+                        <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={expenseSearch}
+                          onChange={(e) => setExpenseSearch(e.target.value)}
+                          placeholder={
+                            locale === 'fr'
+                              ? 'Rechercher une dépense ou un payeur…'
+                              : 'البحث عن مصروف أو دافع…'
+                          }
+                          className="w-full ps-10 pe-3.5 py-2 text-sm bg-white dark:bg-[#080f0d] text-slate-900 dark:text-white border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600 dark:focus:border-emerald-400 transition-all"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-white/[0.06] border border-slate-200/60 dark:border-white/10 rounded-xl overflow-x-auto">
                         <button
-                          key={cat}
                           type="button"
-                          onClick={() => setExpenseCategoryFilter(cat)}
-                          className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
-                            expenseCategoryFilter === cat
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                          onClick={() => setExpenseCategoryFilter('ALL')}
+                          className={`relative px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+                            expenseCategoryFilter === 'ALL'
+                              ? 'text-slate-900 dark:text-white font-semibold'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
-                          {EXPENSE_CATEGORY_LABELS[cat][locale]}
+                          {expenseCategoryFilter === 'ALL' && (
+                            <motion.span
+                              layoutId="expense-cat-pill"
+                              transition={{
+                                type: 'spring',
+                                stiffness: 420,
+                                damping: 32,
+                              }}
+                              className="absolute inset-0 bg-white dark:bg-[#162420] rounded-lg shadow-xs"
+                            />
+                          )}
+                          <span className="relative z-10">
+                            {locale === 'fr' ? 'Toutes' : 'الكل'}
+                          </span>
                         </button>
-                      ))}
+                        {(
+                          Object.keys(
+                            EXPENSE_CATEGORY_LABELS
+                          ) as ExpenseCategory[]
+                        ).map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setExpenseCategoryFilter(cat)}
+                            className={`relative px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
+                              expenseCategoryFilter === cat
+                                ? 'text-slate-900 dark:text-white font-semibold'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {expenseCategoryFilter === cat && (
+                              <motion.span
+                                layoutId="expense-cat-pill"
+                                transition={{
+                                  type: 'spring',
+                                  stiffness: 420,
+                                  damping: 32,
+                                }}
+                                className="absolute inset-0 bg-white dark:bg-[#162420] rounded-lg shadow-xs"
+                              />
+                            )}
+                            <span className="relative z-10">
+                              {EXPENSE_CATEGORY_LABELS[cat][locale]}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {filteredExpenses.length === 0 ? (
-                    <div className="p-10 text-center space-y-3">
-                      <p className="text-sm text-slate-600">
-                        {locale === 'fr'
-                          ? 'Aucune dépense ne correspond à vos critères.'
-                          : 'لا توجد مصاريف مطابقة.'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowExpenseModal(true)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>{t.newExpense}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-200">
-                      {filteredExpenses.map((exp) => {
-                        const isExpanded = expandedExpenseId === exp.id;
-                        const canDelete =
-                          currentUserMemberRole === 'OWNER' ||
-                          exp.paidByUserId === user.id ||
-                          exp.createdByUserId === user.id;
+                    {filteredExpenses.length === 0 ? (
+                      <div className="p-12 text-center space-y-3">
+                        <p className="text-sm text-slate-600 dark:text-slate-300">
+                          {locale === 'fr'
+                            ? 'Aucune dépense ne correspond à vos critères.'
+                            : 'لا توجد مصاريف مطابقة.'}
+                        </p>
+                        <LuminousButton
+                          type="button"
+                          onClick={() => setShowExpenseModal(true)}
+                          className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm transition-all"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>{t.newExpense}</span>
+                        </LuminousButton>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-200 dark:divide-white/10">
+                        {filteredExpenses.map((exp, idx) => {
+                          const isExpanded = expandedExpenseId === exp.id;
+                          const canDelete =
+                            currentUserMemberRole === 'OWNER' ||
+                            exp.paidByUserId === user.id ||
+                            exp.createdByUserId === user.id;
 
-                        return (
-                          <div key={exp.id} className="p-5 space-y-3 hover:bg-slate-50/50 transition-colors">
-                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                              <div className="min-w-0 space-y-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedExpenseId(
-                                      isExpanded ? null : exp.id
-                                    )
-                                  }
-                                  className="text-start font-semibold text-slate-900 hover:text-teal-700 transition-colors"
-                                >
-                                  {exp.description}
-                                </button>
-                                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                                  <span>
-                                    {
-                                      EXPENSE_CATEGORY_LABELS[exp.category][
-                                        locale
-                                      ]
-                                    }
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono-num">
-                                    {exp.expenseDate}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
-                                    Payé par{' '}
-                                    <strong className="font-medium text-slate-700">
-                                      {exp.paidByFullName}
-                                    </strong>
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
-                                    {exp.splitMode === 'EQUAL'
-                                      ? 'Parts égales'
-                                      : exp.splitMode === 'EXACT'
-                                        ? 'Montants exacts'
-                                        : 'Pourcentages'}
-                                  </span>
-                                  {exp.originalCurrency !== 'DZD' && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-mono-num text-teal-700">
-                                        {formatMoney(
-                                          exp.originalAmountCentimes,
-                                          exp.originalCurrency
-                                        )}{' '}
-                                        @{' '}
-                                        {(
-                                          exp.exchangeRateMicros / 1_000_000
-                                        ).toFixed(2)}{' '}
-                                        ({exp.rateSource})
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-4 shrink-0">
-                                <div className="text-end">
-                                  <div className="font-mono-num text-base font-bold text-slate-900">
-                                    {formatMoney(exp.amountDzdCentimes, 'DZD')}
-                                  </div>
+                          return (
+                            <motion.div
+                              key={exp.id}
+                              initial={
+                                prefersReducedMotion
+                                  ? false
+                                  : { opacity: 0, y: 6 }
+                              }
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{
+                                duration: 0.2,
+                                delay: Math.min(idx * 0.03, 0.25),
+                              }}
+                              className="p-5 sm:px-6 space-y-3 hover:bg-slate-50/70 dark:hover:bg-white/[0.025] transition-colors"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div className="min-w-0 space-y-1">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1120,361 +1419,526 @@ export default function App() {
                                         isExpanded ? null : exp.id
                                       )
                                     }
-                                    className="text-xs text-teal-700 hover:underline"
+                                    className="text-start font-semibold text-slate-900 dark:text-white hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
                                   >
-                                    {isExpanded
-                                      ? 'Masquer les parts'
-                                      : `Voir ${exp.shares.length} parts`}
+                                    {exp.description}
                                   </button>
-                                </div>
-
-                                {canDelete && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteExpense(exp.id)}
-                                    aria-label={`Supprimer ${exp.description}`}
-                                    className="p-2 text-slate-400 hover:text-red-700 rounded-md transition-colors"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {isExpanded && (
-                              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                                {exp.shares.map((s) => (
-                                  <div
-                                    key={s.id}
-                                    className="flex items-center justify-between px-3 py-2 bg-white border border-slate-200 rounded-md"
-                                  >
-                                    <span className="text-slate-700 truncate">
-                                      {s.userFullName}
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                                    <span>
+                                      {
+                                        EXPENSE_CATEGORY_LABELS[exp.category][
+                                          locale
+                                        ]
+                                      }
                                     </span>
-                                    <span className="font-mono-num font-semibold text-slate-900">
-                                      {formatMoney(s.shareDzdCentimes, 'DZD')}
-                                      {s.percentageBps !== null
-                                        ? ` (${(s.percentageBps / 100).toFixed(2)}%)`
-                                        : ''}
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-num">
+                                      {exp.expenseDate}
                                     </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      Payé par{' '}
+                                      <strong className="font-medium text-slate-700 dark:text-slate-200">
+                                        {exp.paidByFullName}
+                                      </strong>
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      {exp.splitMode === 'EQUAL'
+                                        ? 'Parts égales'
+                                        : exp.splitMode === 'EXACT'
+                                          ? 'Montants exacts'
+                                          : 'Pourcentages'}
+                                    </span>
+                                    {exp.originalCurrency !== 'DZD' && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-mono-num text-emerald-700 dark:text-emerald-400">
+                                          {formatMoney(
+                                            exp.originalAmountCentimes,
+                                            exp.originalCurrency
+                                          )}{' '}
+                                          @{' '}
+                                          {(
+                                            exp.exchangeRateMicros / 1_000_000
+                                          ).toFixed(2)}{' '}
+                                          ({exp.rateSource})
+                                        </span>
+                                      </>
+                                    )}
                                   </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </motion.div>
-              )}
-
-              {/* TAB 3: SETTLEMENTS (STATE MACHINE) */}
-              {activeTab === 'settlements' && (
-                <motion.div
-                  key="tab-settlements"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="space-y-4"
-                >
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
-                    <div>
-                      <h3 className="font-display text-base font-bold text-slate-900">
-                        {locale === 'fr'
-                          ? 'Cycle de vie des règlements'
-                          : 'دورة حياة التسويات'}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Machine à états stricte : PROPOSE → CONFIRME (validé par
-                        le bénéficiaire) ou ANNULE. Seuls les règlements
-                        CONFIRME soldent la dette.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSettlementDraft({ open: true, transfer: null })
-                      }
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>
-                        {locale === 'fr'
-                          ? 'Proposer un règlement'
-                          : 'اقتراح تسوية'}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                    {groupDetail.settlements.length === 0 ? (
-                      <div className="p-10 text-center text-sm text-slate-500">
-                        Aucun règlement enregistré dans ce groupe pour
-                        l’instant.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-slate-200">
-                        {groupDetail.settlements.map((st) => {
-                          const isPending = st.status === 'PROPOSE';
-                          const canConfirm =
-                            isPending &&
-                            (user.id === st.toUserId ||
-                              currentUserMemberRole === 'OWNER');
-                          const canCancel =
-                            isPending &&
-                            (user.id === st.fromUserId ||
-                              user.id === st.proposedByUserId ||
-                              currentUserMemberRole === 'OWNER');
-
-                          return (
-                            <div
-                              key={st.id}
-                              className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-                            >
-                              <div className="space-y-1">
-                                <div className="text-sm font-semibold text-slate-900">
-                                  {st.fromUserFullName} → {st.toUserFullName}
                                 </div>
-                                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={`font-semibold ${
-                                      st.status === 'CONFIRME'
-                                        ? 'text-emerald-700'
-                                        : st.status === 'PROPOSE'
-                                          ? 'text-amber-700'
-                                          : 'text-slate-500'
-                                    }`}
-                                  >
-                                    {st.status === 'CONFIRME'
-                                      ? 'CONFIRME (Validé)'
-                                      : st.status === 'PROPOSE'
-                                        ? 'PROPOSE (En attente)'
-                                        : 'ANNULE'}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
-                                    {PAYMENT_METHOD_LABELS[st.method][locale]}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono-num">
-                                    {st.createdAt.slice(0, 10)}
-                                  </span>
-                                  {st.note && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span>{st.note}</span>
-                                    </>
+
+                                <div className="flex items-center gap-4 shrink-0">
+                                  <div className="text-end">
+                                    <div className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
+                                      {formatMoney(exp.amountDzdCentimes, 'DZD')}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedExpenseId(
+                                          isExpanded ? null : exp.id
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 hover:underline"
+                                    >
+                                      <span>
+                                        {isExpanded
+                                          ? 'Masquer les parts'
+                                          : `Voir ${exp.shares.length} parts`}
+                                      </span>
+                                      <ChevronDown
+                                        className={`w-3.5 h-3.5 transition-transform ${
+                                          isExpanded ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+
+                                  {canDelete && (
+                                    <motion.button
+                                      type="button"
+                                      whileHover={
+                                        prefersReducedMotion
+                                          ? undefined
+                                          : { scale: 1.08 }
+                                      }
+                                      whileTap={
+                                        prefersReducedMotion
+                                          ? undefined
+                                          : { scale: 0.92 }
+                                      }
+                                      onClick={() => handleDeleteExpense(exp.id)}
+                                      aria-label={`Supprimer ${exp.description}`}
+                                      className="p-2 text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </motion.button>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-3 shrink-0 flex-wrap">
-                                <span className="font-mono-num text-base font-bold text-slate-900">
-                                  {formatMoney(st.amountDzdCentimes, 'DZD')}
-                                </span>
-
-                                {canConfirm && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleTransitionSettlement(
-                                        st.id,
-                                        'CONFIRME'
-                                      )
-                                    }
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 whitespace-nowrap"
+                              <AnimatePresence>
+                                {isExpanded && (
+                                  <motion.div
+                                    initial={{ opacity: 0, y: -4 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -4 }}
+                                    transition={{ duration: 0.16 }}
+                                    className="bg-slate-50 dark:bg-[#09110f] border border-slate-200 dark:border-white/10 rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"
                                   >
-                                    <Check className="w-3.5 h-3.5" />
-                                    <span>Confirmer réception</span>
-                                  </button>
+                                    {exp.shares.map((s) => (
+                                      <div
+                                        key={s.id}
+                                        className="flex items-center justify-between px-3 py-2 bg-white dark:bg-[#0e1715] border border-slate-200 dark:border-white/10 rounded-lg"
+                                      >
+                                        <span className="text-slate-700 dark:text-slate-200 truncate">
+                                          {s.userFullName}
+                                        </span>
+                                        <span className="font-mono-num font-semibold text-slate-900 dark:text-white">
+                                          {formatMoney(
+                                            s.shareDzdCentimes,
+                                            'DZD'
+                                          )}
+                                          {s.percentageBps !== null
+                                            ? ` (${(s.percentageBps / 100).toFixed(2)}%)`
+                                            : ''}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </motion.div>
                                 )}
-
-                                {canCancel && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleTransitionSettlement(
-                                        st.id,
-                                        'ANNULE'
-                                      )
-                                    }
-                                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap"
-                                  >
-                                    Annuler
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                              </AnimatePresence>
+                            </motion.div>
                           );
                         })}
                       </div>
                     )}
-                  </div>
-                </motion.div>
-              )}
+                  </motion.div>
+                )}
 
-              {/* TAB 4: MEMBERS & EXPORT */}
-              {activeTab === 'members' && (
-                <motion.div
-                  key="tab-members"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="grid grid-cols-1 lg:grid-cols-12 gap-6"
-                >
-                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                    <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                      <h3 className="font-display text-base font-bold text-slate-900">
-                        Membres du groupe ({groupDetail.members.length})
-                      </h3>
-                      <button
+                {/* TAB 3: SETTLEMENTS (STATE MACHINE) */}
+                {activeTab === 'settlements' && (
+                  <motion.div
+                    key={`tab-settlements-${groupDetail.group.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-4"
+                  >
+                    <div className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
+                      <div>
+                        <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                          {locale === 'fr'
+                            ? 'Cycle de vie des règlements'
+                            : 'دورة حياة التسويات'}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Machine à états stricte : PROPOSE → CONFIRME (validé
+                          par le bénéficiaire) ou ANNULE. Seuls les règlements
+                          CONFIRME soldent la dette.
+                        </p>
+                      </div>
+                      <LuminousButton
                         type="button"
-                        onClick={handleExportCsv}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+                        onClick={() =>
+                          setSettlementDraft({ open: true, transfer: null })
+                        }
+                        className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm transition-all whitespace-nowrap shrink-0"
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{t.exportCsv}</span>
-                      </button>
+                        <Plus className="w-4 h-4" />
+                        <span>
+                          {locale === 'fr'
+                            ? 'Proposer un règlement'
+                            : 'اقتراح تسوية'}
+                        </span>
+                      </LuminousButton>
                     </div>
-                    <ul className="divide-y divide-slate-200">
-                      {groupDetail.members.map((m) => {
-                        const canRemove =
-                          m.role !== 'OWNER' &&
-                          (currentUserMemberRole === 'OWNER' ||
-                            m.userId === user.id);
 
-                        return (
-                          <li
-                            key={m.id}
-                            className="px-5 py-3.5 flex items-center justify-between gap-3"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
-                                {getInitials(m.fullName)}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-slate-900 truncate">
-                                  {m.fullName}
-                                </div>
-                                <div className="text-xs text-slate-500 truncate">
-                                  {m.email} ·{' '}
-                                  {m.role === 'OWNER' ? 'Créateur' : 'Membre'}
-                                </div>
-                              </div>
-                            </div>
-                            {canRemove && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMember(m.userId)}
-                                className="text-xs font-medium text-red-700 hover:underline shrink-0"
+                    <div className="bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs">
+                      {groupDetail.settlements.length === 0 ? (
+                        <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                          Aucun règlement enregistré dans ce groupe pour
+                          l’instant.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-200 dark:divide-white/10">
+                          {groupDetail.settlements.map((st, idx) => {
+                            const isPending = st.status === 'PROPOSE';
+                            const canConfirm =
+                              isPending &&
+                              (user.id === st.toUserId ||
+                                currentUserMemberRole === 'OWNER');
+                            const canCancel =
+                              isPending &&
+                              (user.id === st.fromUserId ||
+                                user.id === st.proposedByUserId ||
+                                currentUserMemberRole === 'OWNER');
+
+                            return (
+                              <motion.div
+                                key={st.id}
+                                initial={
+                                  prefersReducedMotion
+                                    ? false
+                                    : { opacity: 0, y: 6 }
+                                }
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{
+                                  duration: 0.2,
+                                  delay: Math.min(idx * 0.03, 0.25),
+                                }}
+                                className="p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.025] transition-colors"
                               >
-                                Retirer
-                              </button>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                                <div className="space-y-1">
+                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                                    {st.fromUserFullName} → {st.toUserFullName}
+                                  </div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center gap-1 font-semibold ${
+                                        st.status === 'CONFIRME'
+                                          ? 'text-emerald-700 dark:text-emerald-400'
+                                          : st.status === 'PROPOSE'
+                                            ? 'text-amber-700 dark:text-amber-400'
+                                            : 'text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {st.status === 'CONFIRME' ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                      ) : st.status === 'PROPOSE' ? (
+                                        <Clock className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <XCircle className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>
+                                        {st.status === 'CONFIRME'
+                                          ? 'CONFIRME (Validé)'
+                                          : st.status === 'PROPOSE'
+                                            ? 'PROPOSE (En attente)'
+                                            : 'ANNULE'}
+                                      </span>
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      {PAYMENT_METHOD_LABELS[st.method][locale]}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-num">
+                                      {st.createdAt.slice(0, 10)}
+                                    </span>
+                                    {st.note && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span>{st.note}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
 
-                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit shadow-xs">
-                    <h3 className="font-display text-base font-bold text-slate-900">
-                      {t.addMember}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Ajoutez un colocataire ou camarade déjà inscrit sur
-                      ColocDZ (ex. mehdi@colocdz.dz).
-                    </p>
-                    <form onSubmit={handleAddMember} className="space-y-3">
-                      <input
-                        type="email"
-                        required
-                        value={memberEmailInput}
-                        onChange={(e) => setMemberEmailInput(e.target.value)}
-                        placeholder="email@colocdz.dz"
-                        className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
-                      />
+                                <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                                  <span className="font-mono-num text-base font-bold text-slate-900 dark:text-white">
+                                    {formatMoney(st.amountDzdCentimes, 'DZD')}
+                                  </span>
 
-                      {memberSuggestions.length > 0 && (
-                        <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
-                          {memberSuggestions.map((u) => (
-                            <button
-                              key={u.id}
-                              type="button"
-                              onClick={() => {
-                                setMemberEmailInput(u.email);
-                                setMemberSuggestions([]);
-                              }}
-                              className="w-full text-start px-3 py-2 text-xs hover:bg-slate-50 flex items-center justify-between"
-                            >
-                              <span className="font-medium text-slate-800">
-                                {u.fullName}
-                              </span>
-                              <span className="text-slate-500">{u.email}</span>
-                            </button>
-                          ))}
+                                  {canConfirm && (
+                                    <motion.button
+                                      type="button"
+                                      whileHover={
+                                        prefersReducedMotion
+                                          ? undefined
+                                          : { scale: 1.03 }
+                                      }
+                                      whileTap={
+                                        prefersReducedMotion
+                                          ? undefined
+                                          : { scale: 0.96 }
+                                      }
+                                      onClick={() =>
+                                        handleTransitionSettlement(
+                                          st.id,
+                                          'CONFIRME'
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-600 rounded-lg shadow-2xs transition-colors whitespace-nowrap"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Confirmer réception</span>
+                                    </motion.button>
+                                  )}
+
+                                  {canCancel && (
+                                    <motion.button
+                                      type="button"
+                                      whileTap={
+                                        prefersReducedMotion
+                                          ? undefined
+                                          : { scale: 0.96 }
+                                      }
+                                      onClick={() =>
+                                        handleTransitionSettlement(
+                                          st.id,
+                                          'ANNULE'
+                                        )
+                                      }
+                                      className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/[0.06] border border-slate-300 dark:border-white/15 rounded-lg hover:bg-slate-50 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+                                    >
+                                      Annuler
+                                    </motion.button>
+                                  )}
+                                </div>
+                              </motion.div>
+                            );
+                          })}
                         </div>
                       )}
+                    </div>
+                  </motion.div>
+                )}
 
-                      <button
-                        type="submit"
-                        disabled={addingMember}
-                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-60"
-                      >
-                        <UserPlus className="w-4 h-4" />
-                        <span>
-                          {addingMember ? 'Ajout…' : 'Ajouter au groupe'}
-                        </span>
-                      </button>
-                    </form>
-                  </div>
-                </motion.div>
-              )}
+                {/* TAB 4: MEMBERS & EXPORT */}
+                {activeTab === 'members' && (
+                  <motion.div
+                    key={`tab-members-${groupDetail.group.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+                  >
+                    <div className="lg:col-span-7 bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs">
+                      <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-4">
+                        <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                          Membres du groupe ({groupDetail.members.length})
+                        </h3>
+                        <motion.button
+                          type="button"
+                          whileHover={
+                            prefersReducedMotion ? undefined : { y: -1 }
+                          }
+                          whileTap={
+                            prefersReducedMotion ? undefined : { scale: 0.96 }
+                          }
+                          onClick={handleExportCsv}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/[0.06] border border-slate-300 dark:border-white/15 rounded-xl hover:bg-slate-50 dark:hover:bg-white/10 transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{t.exportCsv}</span>
+                        </motion.button>
+                      </div>
+                      <ul className="divide-y divide-slate-200 dark:divide-white/10">
+                        {groupDetail.members.map((m, idx) => {
+                          const canRemove =
+                            m.role !== 'OWNER' &&
+                            (currentUserMemberRole === 'OWNER' ||
+                              m.userId === user.id);
+
+                          return (
+                            <motion.li
+                              key={m.id}
+                              initial={
+                                prefersReducedMotion
+                                  ? false
+                                  : { opacity: 0, x: -6 }
+                              }
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ duration: 0.18, delay: idx * 0.03 }}
+                              className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-white/[0.025] transition-colors"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/25 font-display text-xs font-bold flex items-center justify-center shrink-0">
+                                  {getInitials(m.fullName)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                    {m.fullName}
+                                  </div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                    {m.email} ·{' '}
+                                    {m.role === 'OWNER' ? 'Créateur' : 'Membre'}
+                                  </div>
+                                </div>
+                              </div>
+                              {canRemove && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMember(m.userId)}
+                                  className="text-xs font-medium text-rose-700 dark:text-rose-400 hover:underline shrink-0"
+                                >
+                                  Retirer
+                                </button>
+                              )}
+                            </motion.li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-white dark:bg-[#0e1715] border border-slate-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 h-fit shadow-xs">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        {t.addMember}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Ajoutez un colocataire ou camarade déjà inscrit sur
+                        ColocDZ (ex. mehdi@colocdz.dz).
+                      </p>
+                      <form onSubmit={handleAddMember} className="space-y-3">
+                        <input
+                          type="email"
+                          required
+                          value={memberEmailInput}
+                          onChange={(e) => setMemberEmailInput(e.target.value)}
+                          placeholder="email@colocdz.dz"
+                          className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#080f0d] text-slate-900 dark:text-white border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600 dark:focus:border-emerald-400 transition-all"
+                        />
+
+                        <AnimatePresence>
+                          {memberSuggestions.length > 0 && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -4 }}
+                              className="border border-slate-200 dark:border-white/10 bg-white dark:bg-[#080f0d] rounded-xl divide-y divide-slate-100 dark:divide-white/10 overflow-hidden"
+                            >
+                              {memberSuggestions.map((u) => (
+                                <button
+                                  key={u.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setMemberEmailInput(u.email);
+                                    setMemberSuggestions([]);
+                                  }}
+                                  className="w-full text-start px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-white/[0.06] flex items-center justify-between transition-colors"
+                                >
+                                  <span className="font-medium text-slate-800 dark:text-slate-200">
+                                    {u.fullName}
+                                  </span>
+                                  <span className="text-slate-500 dark:text-slate-400">
+                                    {u.email}
+                                  </span>
+                                </button>
+                              ))}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        <LuminousButton
+                          type="submit"
+                          disabled={addingMember}
+                          className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm disabled:opacity-60 transition-all"
+                        >
+                          <UserPlus className="w-4 h-4" />
+                          <span>
+                            {addingMember ? 'Ajout…' : 'Ajouter au groupe'}
+                          </span>
+                        </LuminousButton>
+                      </form>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </>
           )}
         </main>
       </div>
 
-      {/* Modals */}
-      {showGroupModal && (
-        <GroupModal
-          onClose={() => setShowGroupModal(false)}
-          onCreated={(newGroupId) => {
-            setShowGroupModal(false);
-            void loadGroups(newGroupId);
-          }}
-        />
-      )}
+      {/* Modals wrapped in AnimatePresence for smooth open & close animations */}
+      <AnimatePresence>
+        {showGroupModal && (
+          <GroupModal
+            key="modal-group"
+            onClose={() => setShowGroupModal(false)}
+            onCreated={(newGroupId) => {
+              setShowGroupModal(false);
+              pushToast('success', 'Groupe créé avec succès.');
+              void loadGroups(newGroupId);
+            }}
+          />
+        )}
 
-      {showExpenseModal && groupDetail && (
-        <ExpenseModal
-          groupId={groupDetail.group.id}
-          members={groupDetail.members}
-          currentUserId={user.id}
-          locale={locale}
-          onClose={() => setShowExpenseModal(false)}
-          onCreated={() => {
-            setShowExpenseModal(false);
-            void refreshCurrentGroup();
-          }}
-        />
-      )}
+        {showExpenseModal && groupDetail && (
+          <ExpenseModal
+            key="modal-expense"
+            groupId={groupDetail.group.id}
+            members={groupDetail.members}
+            currentUserId={user.id}
+            locale={locale}
+            onClose={() => setShowExpenseModal(false)}
+            onCreated={() => {
+              setShowExpenseModal(false);
+              pushToast(
+                'success',
+                'Dépense enregistrée et graphe des dettes mis à jour.'
+              );
+              void refreshCurrentGroup();
+            }}
+          />
+        )}
 
-      {settlementDraft.open && groupDetail && (
-        <SettlementModal
-          groupId={groupDetail.group.id}
-          members={groupDetail.members}
-          initialTransfer={settlementDraft.transfer}
-          currentUserId={user.id}
-          onClose={() => setSettlementDraft({ open: false, transfer: null })}
-          onCreated={() => {
-            setSettlementDraft({ open: false, transfer: null });
-            setActiveTab('settlements');
-            void refreshCurrentGroup();
-          }}
-        />
-      )}
+        {settlementDraft.open && groupDetail && (
+          <SettlementModal
+            key="modal-settlement"
+            groupId={groupDetail.group.id}
+            members={groupDetail.members}
+            initialTransfer={settlementDraft.transfer}
+            currentUserId={user.id}
+            onClose={() => setSettlementDraft({ open: false, transfer: null })}
+            onCreated={() => {
+              setSettlementDraft({ open: false, transfer: null });
+              setActiveTab('settlements');
+              pushToast(
+                'success',
+                'Proposition de règlement enregistrée (statut PROPOSE).'
+              );
+              void refreshCurrentGroup();
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

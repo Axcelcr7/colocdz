@@ -2,39 +2,59 @@ import {
   ArrowRight,
   Calculator,
   Coins,
+  Moon,
   RefreshCw,
   ShieldCheck,
+  Sun,
 } from 'lucide-react';
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { ApiError, apiClient } from '../services/apiClient.ts';
 import type { PublicUser } from '../types/coloc.ts';
+import { LuminousButton, TiltSpotlightCard } from './MotionPrimitives.tsx';
 
 interface AuthScreenProps {
   onAuthenticated: (user: PublicUser, token: string) => void;
   isServerWaking: boolean;
+  isDark: boolean;
+  onToggleTheme: () => void;
 }
 
 const DEMO_ACCOUNTS = [
   {
     initials: 'AB',
+    avatarClass:
+      'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
     name: 'Amine Benali',
     email: 'amine@colocdz.dz',
-    roleLabel: 'Propriétaire · Coloc Bab Ezzouar',
+    roleLabel: 'Propriétaire · Bab Ezzouar',
   },
   {
     initials: 'SM',
+    avatarClass:
+      'bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-500/30',
     name: 'Sara Mansouri',
     email: 'sara@colocdz.dz',
-    roleLabel: 'Membre · Coloc Bab Ezzouar',
+    roleLabel: 'Colocataire · Bab Ezzouar',
   },
   {
     initials: 'KB',
+    avatarClass:
+      'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
     name: 'Karim Boudiaf',
     email: 'karim@colocdz.dz',
-    roleLabel: 'Membre · Dépense EUR & Règlement',
+    roleLabel: 'Colocataire · Dépense EUR',
   },
   {
     initials: 'YK',
+    avatarClass:
+      'bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-500/30',
     name: 'Yasmine Khelifi',
     email: 'yasmine@colocdz.dz',
     roleLabel: 'Propriétaire · Voyage Béjaïa',
@@ -44,8 +64,16 @@ const DEMO_ACCOUNTS = [
 export function AuthScreen({
   onAuthenticated,
   isServerWaking,
+  isDark,
+  onToggleTheme,
 }: AuthScreenProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollY } = useScroll();
+  const orbY = useTransform(scrollY, [0, 400], [0, 48]);
+  const gridY = useTransform(scrollY, [0, 400], [0, 22]);
+
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [previewOptimized, setPreviewOptimized] = useState(true);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('amine@colocdz.dz');
   const [password, setPassword] = useState('ColocDZ2026!');
@@ -97,25 +125,41 @@ export function AuthScreen({
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8] flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-8">
+    <div className="min-h-screen bg-[#f6f7f5] dark:bg-[#060b0a] text-slate-900 dark:text-slate-100 flex flex-col relative overflow-x-hidden">
+      {/* Subtle scroll-parallax ambient top radial light */}
+      <motion.div
+        aria-hidden="true"
+        style={prefersReducedMotion ? undefined : { y: orbY }}
+        className="pointer-events-none fixed inset-x-0 top-0 h-[440px] opacity-65 dark:opacity-45"
+      >
+        <div
+          className="w-full h-full"
+          style={{
+            background:
+              'radial-gradient(ellipse 70% 50% at 50% -10%, rgba(16, 185, 129, 0.16), transparent)',
+          }}
+        />
+      </motion.div>
+
+      {/* Top Bar Contract: strictly 3 zones separated by gap-8 */}
+      <header className="sticky top-0 z-30 bg-white/85 dark:bg-[#08100e]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-6 py-4 flex items-center justify-between gap-8">
         <a
           href="/"
-          className="font-display text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="font-display text-xl font-extrabold tracking-tight text-[#071512] dark:text-white whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
         >
           ColocDZ
         </a>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+        <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600 dark:text-slate-300">
           <a
             href="#simplification"
-            className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#071512] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             Simplification
           </a>
           <a
             href="#arithmetique"
-            className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#071512] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             Arithmétique exacte
           </a>
@@ -123,24 +167,24 @@ export function AuthScreen({
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-[#071512] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             Documentation API
           </a>
         </nav>
 
-        <button
+        <LuminousButton
           type="button"
           onClick={() => handleDemoLogin('amine@colocdz.dz')}
           disabled={submitting}
-          className="px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+          className="px-4 py-2 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm hover:shadow-md transition-all whitespace-nowrap shrink-0 disabled:opacity-60"
         >
           Accès démo rapide
-        </button>
+        </LuminousButton>
       </header>
 
       {isServerWaking && (
-        <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 text-sm text-amber-900 flex items-center justify-center gap-2">
+        <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 px-6 py-2.5 text-sm text-amber-900 dark:text-amber-200 flex items-center justify-center gap-2 relative z-20">
           <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
           <span>
             Réveil du serveur en cours… Merci de patienter quelques secondes.
@@ -148,206 +192,371 @@ export function AuthScreen({
         </div>
       )}
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-        {/* Left Editorial + Interactive Mechanism Showcase */}
-        <section className="lg:col-span-7 flex flex-col justify-between space-y-6">
-          <div className="space-y-4">
-            <p className="text-xs font-medium text-teal-700">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+        {/* Left Deep Obsidian-Emerald Showcase */}
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-7 rounded-2xl bg-[#071512] text-slate-100 border border-emerald-950/80 dark:border-white/10 p-7 sm:p-10 flex flex-col justify-between gap-8 relative overflow-hidden shadow-xl"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 88% 12%, rgba(16, 185, 129, 0.24), transparent 48%), radial-gradient(circle at 12% 88%, rgba(20, 184, 166, 0.14), transparent 46%)',
+          }}
+        >
+          {/* Subtle parallax architectural grid lines */}
+          <motion.div
+            aria-hidden="true"
+            style={
+              prefersReducedMotion
+                ? {
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)',
+                    backgroundSize: '42px 42px',
+                  }
+                : {
+                    y: gridY,
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.6) 1px, transparent 1px)',
+                    backgroundSize: '42px 42px',
+                  }
+            }
+            className="pointer-events-none absolute -inset-6 opacity-[0.06]"
+          />
+
+          <div className="space-y-4 relative z-10">
+            <motion.p
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.3, delay: 0.05 }}
+              className="text-xs font-medium tracking-wide text-emerald-300"
+            >
               Gestionnaire de dépenses partagées · Algérie &amp; Multi-devises
-            </p>
-            <h1 className="font-display text-3xl sm:text-[2.5rem] font-extrabold tracking-tight text-slate-900 text-balance leading-[1.15]">
+            </motion.p>
+            <h1 className="font-display text-3xl sm:text-[2.5rem] font-extrabold tracking-tight text-white text-balance leading-[1.12]">
               Équilibrez vos comptes de colocation en un minimum de virements.
             </h1>
-            <p className="text-[15px] text-slate-600 max-w-2xl leading-relaxed">
-              Suivez vos dépenses communes au centime près, convertissez
-              automatiquement vos paiements en EUR ou USD vers le dinar algérien
-              via Frankfurter, et réduisez le graphe des dettes sans perte
-              d’arrondi.
+            <p className="text-[15px] text-slate-300 max-w-2xl leading-relaxed">
+              ColocDZ suit chaque dépense au centime près, convertit vos achats
+              en EUR ou USD vers le dinar algérien via Frankfurter, et optimise
+              automatiquement le graphe des remboursements.
             </p>
           </div>
 
+          {/* Interactive Debt Simplification Simulator with spring sliding selector */}
           <div
             id="simplification"
-            className="bg-white border border-slate-200 rounded-xl p-6 space-y-5 shadow-xs"
+            className="relative z-10 rounded-xl bg-white/[0.06] border border-white/12 p-5 space-y-4 backdrop-blur-md shadow-inner"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Réduction du graphe de dettes en action
+                <h2 className="font-display text-sm font-bold text-white">
+                  Démonstrateur du graphe de dettes
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Élimination des dettes transitives entre colocataires
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Suppression des dettes transitives sans aucun écart d’arrondi
                 </p>
               </div>
-              <span className="font-mono-num text-xs font-semibold text-teal-700 whitespace-nowrap">
-                2 virements → 1 virement
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">
-                  Avant simplification (dettes directes)
-                </p>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg text-sm bg-slate-50/50">
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-slate-700 flex items-center gap-1.5">
-                      Amine <ArrowRight className="w-3.5 h-3.5 text-slate-400" /> Sara
-                    </span>
-                    <span className="font-mono-num font-medium text-slate-900">
-                      500.00 DZD
-                    </span>
-                  </div>
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-slate-700 flex items-center gap-1.5">
-                      Sara <ArrowRight className="w-3.5 h-3.5 text-slate-400" /> Karim
-                    </span>
-                    <span className="font-mono-num font-medium text-slate-900">
-                      500.00 DZD
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-teal-800">
-                  Plan optimisé ColocDZ
-                </p>
-                <div className="border border-teal-200 bg-teal-50/50 rounded-lg text-sm">
-                  <div className="px-3.5 py-3 flex items-center justify-between">
-                    <span className="font-semibold text-slate-900 flex items-center gap-1.5">
-                      Amine <ArrowRight className="w-4 h-4 text-teal-700" /> Karim
-                    </span>
-                    <span className="font-mono-num font-bold text-teal-800">
-                      500.00 DZD
-                    </span>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Sara est déjà à l’équilibre (<span className="font-mono-num">0.00 DZD</span>) et n’effectue aucun virement.
-                </p>
+              <div className="flex items-center gap-1 p-1 bg-black/35 rounded-xl border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setPreviewOptimized(false)}
+                  className={`relative px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    !previewOptimized
+                      ? 'text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {!previewOptimized && (
+                    <motion.span
+                      layoutId="sim-mode-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 400,
+                        damping: 30,
+                      }}
+                      className="absolute inset-0 bg-white rounded-lg shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Dettes brutes (2)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOptimized(true)}
+                  className={`relative px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    previewOptimized
+                      ? 'text-[#05120f] font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {previewOptimized && (
+                    <motion.span
+                      layoutId="sim-mode-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 400,
+                        damping: 30,
+                      }}
+                      className="absolute inset-0 bg-emerald-400 rounded-lg shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Plan simplifié (1)</span>
+                </button>
               </div>
             </div>
+
+            <AnimatePresence mode="wait">
+              {!previewOptimized ? (
+                <motion.div
+                  key="sim-raw"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-2"
+                >
+                  <div className="px-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-sm hover:bg-white/[0.08] transition-colors">
+                    <span className="text-slate-200 flex items-center gap-2">
+                      Amine{' '}
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />{' '}
+                      Sara
+                    </span>
+                    <span className="font-mono-num font-semibold text-white">
+                      500.00 DZD
+                    </span>
+                  </div>
+                  <div className="px-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between text-sm hover:bg-white/[0.08] transition-colors">
+                    <span className="text-slate-200 flex items-center gap-2">
+                      Sara{' '}
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />{' '}
+                      Karim
+                    </span>
+                    <span className="font-mono-num font-semibold text-white">
+                      500.00 DZD
+                    </span>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="sim-opt"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="space-y-2.5"
+                >
+                  <div className="px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-between text-sm hover:bg-emerald-500/20 transition-colors">
+                    <span className="font-semibold text-white flex items-center gap-2">
+                      Amine{' '}
+                      <ArrowRight className="w-4 h-4 text-emerald-300" />{' '}
+                      Karim
+                    </span>
+                    <span className="font-mono-num font-bold text-emerald-200">
+                      500.00 DZD
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    Résultat : 50 % de virements en moins. Sara reste à{' '}
+                    <span className="font-mono-num text-emerald-200">
+                      0.00 DZD
+                    </span>
+                    .
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <div
             id="arithmetique"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-1"
+            className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-4"
           >
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
-                <Calculator className="w-4 h-4 text-teal-700 shrink-0" />
-                <span>Centimes exacts</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Somme des parts toujours égale au montant payé, même divisé par 3.
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
-                <Coins className="w-4 h-4 text-teal-700 shrink-0" />
-                <span>Taux Frankfurter</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Conversion EUR/USD vers DZD mise en cache en base avec fallback.
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-1.5">
-              <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
-                <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
-                <span>Règlements validés</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Machine à états stricte confirmée par le bénéficiaire (BaridiMob/CCP).
-              </p>
-            </div>
+            {[
+              {
+                icon: Calculator,
+                title: 'Centimes exacts',
+                desc: 'Division entière et méthode Hamilton sans perte de centime.',
+              },
+              {
+                icon: Coins,
+                title: 'Frankfurter v2',
+                desc: 'Taux EUR/USD → DZD du jour mis en cache SQL avec fallback.',
+              },
+              {
+                icon: ShieldCheck,
+                title: 'États stricts',
+                desc: 'Validation PROPOSE → CONFIRME réservée au bénéficiaire.',
+              },
+            ].map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <motion.div
+                  key={item.title}
+                  initial={{ opacity: 0, y: 10 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{
+                    duration: 0.28,
+                    delay: idx * 0.06,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+                  className="rounded-xl bg-white/[0.04] border border-white/10 p-4 space-y-1.5 hover:bg-white/[0.08] hover:border-emerald-400/25 transition-colors"
+                >
+                  <div className="flex items-center gap-2 text-white font-semibold text-sm">
+                    <Icon className="w-4 h-4 text-emerald-300 shrink-0" />
+                    <span>{item.title}</span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {item.desc}
+                  </p>
+                </motion.div>
+              );
+            })}
           </div>
-        </section>
+        </motion.section>
 
-        {/* Right Login / Register Card */}
-        <section className="lg:col-span-5 flex flex-col justify-between bg-white border border-slate-200 rounded-xl p-6 sm:p-7 shadow-xs space-y-5">
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-lg">
-              <button
+        {/* Right Elevated Auth Card (Light & Dark Mode native) */}
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-5 flex flex-col justify-between bg-white/95 dark:bg-[#0e1715]/95 backdrop-blur-md border border-slate-200/90 dark:border-white/10 rounded-2xl p-6 sm:p-8 shadow-lg dark:shadow-black/40 space-y-6"
+        >
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1 grid grid-cols-2 p-1 bg-slate-100 dark:bg-white/[0.06] rounded-xl border border-slate-200/60 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                  className={`relative py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    mode === 'login'
+                      ? 'text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {mode === 'login' && (
+                    <motion.span
+                      layoutId="auth-mode-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 bg-white dark:bg-[#162420] rounded-lg shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Connexion</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                  }}
+                  className={`relative py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    mode === 'register'
+                      ? 'text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {mode === 'register' && (
+                    <motion.span
+                      layoutId="auth-mode-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 bg-white dark:bg-[#162420] rounded-lg shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Créer un compte</span>
+                </button>
+              </div>
+
+              <motion.button
                 type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
-                className={`py-2 text-sm font-medium rounded-md transition-colors ${
-                  mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                onClick={onToggleTheme}
+                aria-label={
+                  isDark ? 'Activer le thème clair' : 'Activer le thème sombre'
+                }
+                title={isDark ? 'Mode clair' : 'Mode sombre'}
+                className="p-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0"
               >
-                Connexion
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError(null);
-                }}
-                className={`py-2 text-sm font-medium rounded-md transition-colors ${
-                  mode === 'register'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Créer un compte
-              </button>
+                {isDark ? (
+                  <Sun className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Moon className="w-4 h-4 text-slate-700" />
+                )}
+              </motion.button>
             </div>
 
             <div>
-              <h2 className="font-display text-xl font-bold text-slate-900">
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                 {mode === 'login'
                   ? 'Accéder à votre espace'
                   : 'Rejoindre ColocDZ'}
               </h2>
-              <p className="text-sm text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                 {mode === 'login'
-                  ? 'Connectez-vous pour gérer vos groupes et règlements.'
-                  : 'Créez votre profil pour lancer une colocation ou un voyage.'}
+                  ? 'Connectez-vous pour suivre vos groupes et remboursements.'
+                  : 'Créez un profil pour lancer votre première colocation.'}
               </p>
             </div>
 
-            {error && (
-              <div
-                role="alert"
-                className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg"
-              >
-                {error}
-              </div>
-            )}
+            <AnimatePresence>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  role="alert"
+                  className="p-3 text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/70 rounded-xl"
+                >
+                  {error}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
-              {mode === 'register' && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="auth-fullname"
-                    className="block text-sm font-medium text-slate-700"
+              <AnimatePresence initial={false}>
+                {mode === 'register' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16 }}
+                    className="space-y-1.5"
                   >
-                    Nom complet
-                  </label>
-                  <input
-                    id="auth-fullname"
-                    type="text"
-                    required
-                    minLength={2}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Ex. Amine Benali"
-                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
-                  />
-                </div>
-              )}
+                    <label
+                      htmlFor="auth-fullname"
+                      className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      Nom complet
+                    </label>
+                    <input
+                      id="auth-fullname"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Ex. Amine Benali"
+                      className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#09100e] text-slate-900 dark:text-white border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600 dark:focus:border-emerald-400 transition-all"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label
                   htmlFor="auth-email"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-200"
                 >
                   Adresse email
                 </label>
@@ -358,14 +567,14 @@ export function AuthScreen({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nom@estin.dz"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#09100e] text-slate-900 dark:text-white border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600 dark:focus:border-emerald-400 transition-all"
                 />
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label
                   htmlFor="auth-password"
-                  className="block text-sm font-medium text-slate-700"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-200"
                 >
                   Mot de passe
                 </label>
@@ -376,56 +585,64 @@ export function AuthScreen({
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#09100e] text-slate-900 dark:text-white border border-slate-300 dark:border-white/15 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600 dark:focus:border-emerald-400 transition-all"
                 />
               </div>
 
-              <button
+              <LuminousButton
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors disabled:opacity-60"
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-gradient-to-b from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 rounded-xl shadow-sm hover:shadow-md transition-all disabled:opacity-60"
               >
                 {submitting
                   ? 'Connexion en cours…'
                   : mode === 'login'
                     ? 'Se connecter'
                     : 'Créer le compte'}
-              </button>
+              </LuminousButton>
             </form>
           </div>
 
-          <div className="border-t border-slate-200 pt-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
-              <span className="font-semibold text-slate-700">
+          <div className="border-t border-slate-200 dark:border-white/10 pt-5 space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
                 Connexion directe (comptes démo)
               </span>
               <span className="font-mono-num">Mdp : ColocDZ2026!</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleDemoLogin(acc.email)}
-                  className="text-left p-2.5 border border-slate-200 rounded-lg hover:border-teal-600 hover:bg-teal-50/40 transition-colors disabled:opacity-60 flex items-center gap-2.5"
-                >
-                  <span className="w-8 h-8 rounded-md bg-slate-100 text-slate-700 font-display text-xs font-bold flex items-center justify-center shrink-0">
-                    {acc.initials}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 truncate">
-                      {acc.name}
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {acc.roleLabel}
-                    </div>
-                  </div>
-                </button>
+                <div key={acc.email} className="group">
+                  <TiltSpotlightCard
+                    isDark={isDark}
+                    className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0a1210] hover:border-emerald-600 dark:hover:border-emerald-400/60 hover:shadow-sm transition-colors"
+                  >
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleDemoLogin(acc.email)}
+                      className="w-full text-left p-2.5 flex items-center gap-2.5 disabled:opacity-60"
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-lg border font-display text-xs font-bold flex items-center justify-center shrink-0 ${acc.avatarClass}`}
+                      >
+                        {acc.initials}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {acc.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {acc.roleLabel}
+                        </div>
+                      </div>
+                    </button>
+                  </TiltSpotlightCard>
+                </div>
               ))}
             </div>
           </div>
-        </section>
+        </motion.section>
       </main>
     </div>
   );
